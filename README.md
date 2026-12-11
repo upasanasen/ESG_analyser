@@ -1,49 +1,64 @@
-# ESG Report Analyser: CSRD Readiness & Greenwashing Risk Scanner
+# ESG Report Analyser
 
-A public no-API Streamlit app that screens sustainability reports for ESG disclosure maturity, CSRD/ESRS readiness, framework coverage, disclosure gaps, and greenwashing risks.
+A no-API Streamlit screen for sustainability-report PDFs. It names the regimes the document actually claims, then checks disclosure gaps, environmental claims, GHG figures and regulatory applicability. It runs in the session. It is not an assurance opinion.
+
+Supported jurisdictions:
+
+- **European Union** — CSRD/ESRS, CBAM, Article 40a for non-EU groups, and generic environmental claims read against Directive (EU) 2024/825.
+- **United Arab Emirates** — IFRS S1/S2 when the report names them, ADX and DFM guidance as voluntary, and Federal Decree-Law No. 11 of 2024 (regularisation period extended to 31 May 2027).
+- **India** — SEBI BRSR (sections A, B and C, nine NGRBC principles) and BRSR Core attribute coverage, with numbers and page references when the sentence contains them.
+
+Other named frameworks (GRI, GHG Protocol, SASB, CDP, TNFD, SDGs, a legacy TCFD mention) are detected and are not turned into a CSRD score.
 
 ## Live app
 
-Try the deployed Streamlit app here: [ESG Report Analyser](https://esganalyser-vi66mikxysdymj3hyd8aga.streamlit.app/)
+[ESG Report Analyser](https://esganalyser-vi66mikxysdymj3hyd8aga.streamlit.app/) on Streamlit Community Cloud. The cloud app sleeps when idle. Locally:
 
-## What it does
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-- Upload a sustainability report PDF
-- Extract text using PyMuPDF
-- Run rule-based checks for ESG, CSRD/ESRS, GRI, TCFD, GHG Protocol, and SDG terms
-- Score ESG disclosure maturity
-- Flag possible greenwashing claims
-- Generate a template-based executive summary
-- Show dashboard visualisations
-- Export CSV outputs for gaps, ESRS coverage, greenwashing review, and regulatory check
-- Check which regulations may apply (EU CBAM, CSRD for non-EU groups, UAE Climate Law) from a short company profile
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+python -m esg_analyser.cli report.pdf
+python -m esg_analyser.cli report.pdf --focus India
+```
 
-## Regulatory check (new)
+## What changed, on the same four public PDFs
 
-A short profile in the sidebar (HQ location, UAE operations, EU exports, EU turnover) drives a rule-based applicability check for:
+Scores before this branch counted substrings anywhere in the file. `gri` matched inside drug names, `e1` matched `baseline1`, `s1` matched IFRS S1, and `category 11` matched the balance-sheet total `category 110,206`. Every report received a CSRD readiness percentage.
 
-- **EU CBAM**: definitive period since 1 January 2026; 50-tonne annual threshold per EU importer (none for hydrogen and electricity)
-- **EU CSRD for non-EU groups (Article 40a, after Omnibus I)**: more than €450m EU turnover in each of the last two years plus an EU subsidiary or branch above €200m; first reporting year FY2028
-- **UAE Climate Law (Federal Decree-Law No. 11 of 2024)**: in force since 30 May 2025, full compliance due 30 May 2026
+| Report | Before | After |
+| --- | --- | --- |
+| [Novo Nordisk Annual Report 2024](https://www.novonordisk.com/content/dam/nncorp/global/en/investors/irmaterial/annual_report/2025/novo-nordisk-annual-report-2024.pdf) (152 pages) | 92/100, CSRD readiness **100%**, greenwashing **High** (4 flags, including clinical “best-in-class”), 1 gap because the exact words “board oversight” were absent | Vocabulary **93/100** on **pages 46–99** (the sustainability statement). **CSRD/ESRS claimed**, plus IFRS S1/S2, GRI (the spelled-out name), GHG Protocol, a legacy TCFD mention and CDP. Claim risk **Medium**, **0** generic high-risk claims. **No gaps** — the board-oversight sentence is recognised. Limited assurance extracted. Scope 1 **131 thousand tonnes CO2e** (p.55) and Scope 3 **2,200 thousand tonnes CO2e** (p.55). |
+| [Emirates NBD ESG Report 2024](https://cdn.emiratesnbd.com/assets/pdf/esg_report_2024.pdf) (67 pages) | 96/100, CSRD readiness **40%** with **zero** mentions of CSRD or ESRS, greenwashing **High** including the UAE Net Zero 2050 citation | Vocabulary **90/100**. **CSRD is not claimed.** Named regimes: IFRS S1, GRI, GHG Protocol, SDGs, SASB, CDP, TNFD, DFM guidance, and a legacy TCFD mention. The UAE Net Zero 2050 sentence is a national-strategy citation, not a high-risk claim. Four **eco-friendly / environmentally friendly** sentences remain High under Directive (EU) 2024/825. Limited assurance extracted. **No gaps.** |
+| [Majid Al Futtaim Sustainability Report 2024](https://www.majidalfuttaim.com/docs/default-source/reports/maf-sus-pages-full_final.pdf) (156 pages) | 96/100, CSRD readiness **60%** built from `baseline1`, `holding1` and IFRS S1. The sentence “we will conduct a double materiality assessment in 2025” closed the DMA gap | Vocabulary **94/100** on the full report. **CSRD is not claimed. IFRS S1 and IFRS S2 are.** Also GRI, GHG Protocol, SDGs, CDP, TNFD and a legacy TCFD mention. The future-tense DMA sentence does not count as a completed assessment, and it is not raised as a CSRD failure because the report does not claim CSRD. Scope 1 **613,161 tCO2e** (p.9). Limited assurance extracted. **No gaps.** Three generic environmental claims remain High. |
+| [Reliance Industries BRSR 2024-25](https://www.ril.com/reports/BRSR202425.pdf) (51 pages) | Not supported | **SEBI BRSR detected**, with sections A, B and C and principles P1–P9. BRSR Core attributes **100% mentioned**. Reasonable assurance extracted. Also GRI and SDGs. **CSRD is not claimed.** Vocabulary 67/100. |
 
-The uploaded report is also scanned for evidence that each regulation is already addressed. All rules live in `regulations.py` and are dated (`LAST_REVIEWED`). This is a screening aid, not legal advice.
+A worked reading of Novo Nordisk: the file is an integrated annual report. The screen uses pages 46–99, where the sustainability statement sits, so a clinical “best-in-class” sentence and the financial total `category 110,206` do not drive the result. The statement is CSRD/ESRS, it records limited assurance, and the board sentence (“the board of directors … providing oversight”) is not flagged as missing.
 
-## Tech stack
+## Regulatory cards
 
-- Python
-- Streamlit
-- PyMuPDF
-- Pandas
-- Plotly
+Each card cites a primary text. Rules were reviewed on **11 December 2026**.
 
-## Important note
+- EU CSRD for EU undertakings — [Directive (EU) 2026/470](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32026L0470), [Directive (EU) 2022/2464](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32022L2464), [Delegated Regulation (EU) 2026/1563](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32026R1563). From FY2027 both EUR 450 million net turnover and 1,000 employees. Wave 1 still covers three financial years from 1 January 2024. Transposition of the Omnibus amendments is due 19 March 2027.
+- Article 40a — same directives. EUR 450 million EU turnover in each of the last two years, an EU subsidiary above EUR 200 million, and a branch above EUR 200 million only if there is no such subsidiary. First year remains a financial year starting on or after 1 January 2028.
+- CBAM — [Regulation (EU) 2023/956](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32023R0956) Article 2a. A blank goods answer is “check further”, not “out of scope”.
+- Claims — [Directive (EU) 2024/825](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32024L0825), in application from 27 September 2026.
+- UAE climate law — [Federal Decree-Law No. 11 of 2024](https://uaelegislation.gov.ae/en/legislations/2558), in force 30 May 2025. [Cabinet Resolution No. 147 of 2026](https://uaelegislation.gov.ae/en/legislations/4603) extends the Article 18 regularisation period by one year from 31 May 2026, to **31 May 2027**.
+- ADX (June 2025) and DFM (2025) guides are voluntary.
+- India — [SEBI LODR Master Circular, updated 30 January 2026](https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf), Section IV-B, incorporating [circular SEBI/HO/CFD/CFD-PoD-1/P/CIR/2025/42](https://www.sebi.gov.in/legal/circulars/mar-2025/measures-to-facilitate-ease-of-doing-business-with-respect-to-framework-for-assurance-or-assessment-esg-disclosures-for-value-chain-and-introduction-of-voluntary-disclosure-on-green-credits_93102.html) of 28 March 2025. BRSR is mandatory for the top 1,000 listed entities from FY2022-23. BRSR Core assessment or assurance: top 150 in FY2023-24, top 250 in FY2024-25, top 500 in FY2025-26, top 1,000 in FY2026-27. Value-chain BRSR Core disclosures are voluntary for the top 250 from FY2025-26 (partners individually at or above 2% of purchases or sales, and disclosure may be capped at 75%). Assessment or assurance of those value-chain disclosures is voluntary from FY2026-27.
 
-This public version does not use paid AI APIs. It uses a rule-based ESG intelligence engine and should be treated as a screening tool, not a formal ESG audit or assurance opinion.
+## How the rules are organised
 
-## Future roadmap
+`esg_analyser/registry.py` holds the framework list and the gap-check list. Phrases match on word boundaries. Three extensions are deliberately not built yet, and the registries are where they plug in:
 
-- Optional local LLM mode
-- Optional API-based AI analysis
-- ESRS datapoint-level mapping
-- PDF report export
-- Benchmark comparison across companies
+- **ESG-5** — ESRS datapoint mapping against Delegated Regulation (EU) 2026/1563, with materiality and phase-in. `Framework.datapoint_ids` and `GAP_CHECKS`.
+- **ESG-8** — official terms in other EU languages, and Arabic. `Framework.lexicon`.
+- **ESG-10** — one row that crosswalks ESRS, IFRS S1/S2 and GRI. `Framework.crosswalk_ids`.
+
+## Limits
+
+Table-heavy pages sometimes split a number from its unit, so a Scope figure can be missed even when the narrative mentions Scope 1. BRSR Core “Disclosed” means the attribute’s sentence also contained a measurement; “Mentioned” means the words were found without one. Vocabulary coverage is not a maturity rating of performance.

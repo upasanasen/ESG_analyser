@@ -199,3 +199,5 @@ section[data-testid="stSidebar"] {
 .reg-details summary { cursor: pointer; font-weight: 600; color: #0C7C43; }
 .reg-source { font-size: 12px; color: #7C8A82; margin-top: 10px; }
 .reg-source a { color: #0C7C43; }
+.reg-card ul { margin: 6px 0 0 18px; padding: 0; }
+.reg-card li { margin: 4px 0; font-size: 13px; color: #3C5348; }

@@ -1,0 +1,50 @@
+"""Score a PDF from the command line. No network and no API key."""
+
+from __future__ import annotations
+
+import json
+import sys
+
+from esg_analyser.analyse import analyse
+from esg_analyser.pdf import PdfReadError, pages_from_path
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args:
+        print("Usage: python -m esg_analyser.cli <report.pdf> [--focus EU|UAE|India]", file=sys.stderr)
+        return 2
+    focus = "Auto-detect"
+    if "--focus" in args:
+        index = args.index("--focus")
+        label = args[index + 1]
+        focus = {"EU": "European Union", "UAE": "United Arab Emirates", "India": "India"}.get(label, label)
+        del args[index : index + 2]
+    try:
+        pages = pages_from_path(args[0])
+    except PdfReadError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    result = analyse(pages, focus=focus)
+    payload = {
+        "file": args[0],
+        "pages": result.page_count,
+        "span": result.span_label,
+        "maturity": result.maturity,
+        "grade": result.grade,
+        "band": result.band,
+        "claim_risk": result.claim_risk,
+        "high_claims": sum(1 for claim in result.claims if claim.risk == "High"),
+        "gaps": [f"{gap.severity}: {gap.title}" for gap in result.gaps],
+        "claimed": [item.framework.name for item in result.claimed],
+        "brsr_detected": result.brsr.detected,
+        "brsr_core_coverage": result.brsr.coverage,
+        "assurance": [fact.value for fact in result.facts if fact.kind == "assurance"],
+        "scopes": [f"{fact.label}: {fact.value} (p.{fact.page})" for fact in result.facts if fact.kind.startswith("scope_")],
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
