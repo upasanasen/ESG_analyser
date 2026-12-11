@@ -6,7 +6,10 @@ import esg_analyser.frameworks  # noqa: F401 — registration
 import esg_analyser.gaps  # noqa: F401 — registration
 from esg_analyser.brsr import assess_brsr
 from esg_analyser.claims import DIRECTIVE_LABEL, find_claims, overall_claim_risk
+from esg_analyser.crosswalk import build_crosswalk
+from esg_analyser.esrs import assess_esrs
 from esg_analyser.ghg import extract_facts
+from esg_analyser.languages import detect_language
 from esg_analyser.models import Analysis, FrameworkResult, Page
 from esg_analyser.registry import FRAMEWORKS, GAP_CHECKS, active_phrases
 from esg_analyser.regulations import NOT_SURE, run_regulatory_checks
@@ -135,7 +138,11 @@ def _summary(analysis_bits: dict) -> str:
     assurance_line = f" Assurance language found: {assurance}." if assurance else " No limited or reasonable assurance statement was extracted."
     csrd_line = ""
     if analysis_bits["csrd"]:
-        csrd_line = f" CSRD/ESRS is claimed; topic-phrase coverage averages {analysis_bits['esrs_avg']}%."
+        csrd_line = (
+            f" Report language: {analysis_bits['language']}. "
+            f"ESRS version: {analysis_bits['esrs_version']} "
+            f"Material topics named: {analysis_bits['material'] or 'none read from a materiality sentence'}."
+        )
     elif analysis_bits["focus"] == "European Union":
         csrd_line = " CSRD/ESRS is not claimed in the document."
     return (
@@ -205,7 +212,11 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
                 claimed = True
                 hits.extend(found)
                 break
-        coverage = _coverage(pages, framework.coverage_phrases, span_pair) if claimed else 0
+        coverage_phrases = framework.coverage_phrases
+        if claimed and framework.lexicon:
+            extra = tuple(phrase for group in framework.lexicon.values() for phrase in group)
+            coverage_phrases = coverage_phrases + extra
+        coverage = _coverage(pages, coverage_phrases, span_pair) if claimed else 0
         framework_results.append(FrameworkResult(framework, claimed, coverage, hits))
 
     claimed_ids = {item.framework.id for item in framework_results if item.claimed}
@@ -224,8 +235,11 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
     facts = scope_facts + other_facts
     brsr = assess_brsr(pages)
     regulations = run_regulatory_checks(profile, pages, focus)
-    esrs = _esrs_topics(pages, span_pair, claimed_ids, focus)
-    esrs_scores = [row["Coverage"] for row in esrs]
+    esrs_claimed = "csrd" in claimed_ids or focus == "European Union"
+    esrs_topics, datapoints, esrs_version, materials = assess_esrs(pages, span_pair, esrs_claimed and "csrd" in claimed_ids)
+    if focus == "European Union" and "csrd" not in claimed_ids:
+        esrs_version = "CSRD/ESRS is not claimed. EU focus does not invent an ESRS score."
+    language = detect_language(pages)
     assurance = ", ".join(fact.value for fact in facts if fact.kind == "assurance")
     names = ", ".join(item.framework.name for item in framework_results if item.claimed) or ""
     high_claims = sum(1 for claim in claims if claim.risk == "High")
@@ -236,14 +250,16 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
             "maturity": maturity,
             "band": _band(maturity),
             "csrd": "csrd" in claimed_ids,
-            "esrs_avg": round(sum(esrs_scores) / len(esrs_scores)) if esrs_scores else 0,
+            "esrs_version": esrs_version,
+            "material": ", ".join(row["Topic"] for row in materials if row["Reading"] != "not material"),
+            "language": language,
             "focus": focus,
             "gap_count": len(gaps),
             "high_claims": high_claims,
             "assurance": assurance,
         }
     )
-    return Analysis(
+    result = Analysis(
         page_count=len(pages),
         char_count=sum(len(page.text) for page in pages),
         span=span_pair,
@@ -253,7 +269,12 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
         maturity=maturity,
         grade=_grade(maturity),
         band=_band(maturity),
-        esrs_topics=esrs,
+        esrs_topics=esrs_topics,
+        esrs_version=esrs_version,
+        material_topics=materials,
+        datapoints=datapoints,
+        crosswalk=[],
+        language=language,
         gaps=gaps,
         claims=claims,
         claim_risk=overall_claim_risk(claims),
@@ -264,3 +285,5 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
         recommendations=_recommendations(gaps, claims, framework_results, focus),
         focus=focus,
     )
+    result.crosswalk = build_crosswalk(result)
+    return result

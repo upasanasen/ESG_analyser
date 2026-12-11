@@ -128,6 +128,11 @@ class Analysis:
     grade: str
     band: str
     esrs_topics: list[dict]
+    esrs_version: str
+    material_topics: list[dict]
+    datapoints: list[dict]
+    crosswalk: list[dict]
+    language: str
     gaps: list[Gap]
     claims: list[Claim]
     claim_risk: str

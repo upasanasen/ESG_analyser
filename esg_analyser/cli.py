@@ -41,6 +41,15 @@ def main(argv: list[str] | None = None) -> int:
         "brsr_core_coverage": result.brsr.coverage,
         "assurance": [fact.value for fact in result.facts if fact.kind == "assurance"],
         "scopes": [f"{fact.label}: {fact.value} (p.{fact.page})" for fact in result.facts if fact.kind.startswith("scope_")],
+        "language": result.language,
+        "esrs_version": result.esrs_version,
+        "material_topics": [f"{row['Topic']}: {row['Reading']}" for row in result.material_topics],
+        "datapoints": [
+            f"{row['Datapoint']} {row['Status']}"
+            for row in result.datapoints
+            if row["Status"] != "not addressed"
+        ],
+        "crosswalk_rows": len(result.crosswalk),
     }
     print(json.dumps(payload, indent=2))
     return 0
