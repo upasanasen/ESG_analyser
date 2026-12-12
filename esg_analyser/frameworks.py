@@ -6,6 +6,7 @@ Coverage phrases are specific on purpose. Bare ``s1``, ``e1``, ``g1``,
 
 from __future__ import annotations
 
+from esg_analyser.languages import claim_lexicon
 from esg_analyser.models import Framework
 from esg_analyser.registry import register_framework
 
@@ -41,8 +42,9 @@ register_framework(
         ),
         source_label="Directive (EU) 2026/470 and Delegated Regulation (EU) 2026/1563",
         source_url=EUR_LEX_ESRS,
+        lexicon=claim_lexicon(),
         crosswalk_ids=("ifrs_s2", "gri"),
-        datapoint_ids=(),
+        datapoint_ids=("ESRS 2", "ESRS E1"),
     )
 )
 

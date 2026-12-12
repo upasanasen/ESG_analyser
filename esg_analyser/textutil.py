@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
 
 from esg_analyser.models import Hit, Page
 
@@ -47,9 +48,11 @@ _DENSITY = (
 
 def normalize(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).translate(_SUB).lower()
-    return _WS.sub(" ", text.replace("\u00a0", " ")).strip()
+    text = text.replace("\u00a0", " ").replace("’", "'").replace("‘", "'").replace("`", "'")
+    return _WS.sub(" ", text).strip()
 
 
+@lru_cache(maxsize=2048)
 def phrase_re(phrase: str) -> re.Pattern[str]:
     parts = normalize(phrase).split()
     if not parts:

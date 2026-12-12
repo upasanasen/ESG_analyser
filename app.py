@@ -203,7 +203,8 @@ with st.sidebar:
     st.markdown(
         '<div class="side-note"><div class="side-note-title">Rule-based engine</div>'
         '<div class="side-note-body">In-session screen. No API key. Not an assurance opinion. '
-        "ESRS datapoints, a multilingual lexicon and a crosswalk are extension points, not this version.</div></div>",
+        "ESRS 2 and E1 datapoints, EU-language terms and the crosswalk are in this version. "
+        "XBRL tagging is draft.</div></div>",
         unsafe_allow_html=True,
     )
 
@@ -300,12 +301,13 @@ chips = "".join(
 ) or '<span class="tag">No named regime</span>'
 st.markdown(f'<div class="tag-row">{chips}</div>', unsafe_allow_html=True)
 
-tab_dash, tab_gaps, tab_claims, tab_esrs, tab_brsr, tab_ghg, tab_reg, tab_text = st.tabs(
+tab_dash, tab_gaps, tab_claims, tab_esrs, tab_cross, tab_brsr, tab_ghg, tab_reg, tab_text = st.tabs(
     [
         "Dashboard",
         "Disclosure gaps",
         "Claims review",
-        "ESRS topics",
+        "ESRS",
+        "Crosswalk",
         "BRSR",
         "GHG and assurance",
         "Regulatory check",
@@ -404,12 +406,40 @@ with tab_claims:
         st.download_button("Download claims CSV", claim_df.to_csv(index=False).encode(), "green_claims_review.csv", "text/csv")
 
 with tab_esrs:
-    if not result.esrs_topics:
-        st.info("CSRD/ESRS is not claimed, and the EU focus is off, so ESRS topics are not scored. Naming IFRS S1 is not treated as ESRS S1.")
+    st.caption(f"Report language: {result.language}. {result.esrs_version}")
+    st.caption(
+        "Statuses follow Delegated Regulation (EU) 2026/1563: evidenced, thin, not material, "
+        "phase-in omitted, not addressed. XBRL tagging is draft and not mandatory. "
+        "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32026R1563"
+    )
+    if result.material_topics:
+        st.markdown('<div class="panel-title">Topics read from the materiality disclosure</div>', unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame(result.material_topics), width="stretch", hide_index=True)
+    if not result.esrs_topics and not result.datapoints:
+        st.info("CSRD/ESRS is not claimed, so ESRS topics are not scored. Naming IFRS S1 is not treated as ESRS S1.")
     else:
-        esrs_df = pd.DataFrame(result.esrs_topics)
-        st.dataframe(esrs_df, width="stretch", hide_index=True)
-        st.download_button("Download ESRS CSV", esrs_df.to_csv(index=False).encode(), "esrs_topic_coverage.csv", "text/csv")
+        if result.esrs_topics:
+            esrs_df = pd.DataFrame(result.esrs_topics)
+            st.dataframe(esrs_df, width="stretch", hide_index=True)
+            st.download_button("Download ESRS topics CSV", esrs_df.to_csv(index=False).encode(), "esrs_topic_coverage.csv", "text/csv")
+        if result.datapoints:
+            st.markdown('<div class="panel-title">ESRS 2 and E1 datapoints</div>', unsafe_allow_html=True)
+            dp_df = pd.DataFrame(result.datapoints)
+            st.dataframe(dp_df, width="stretch", hide_index=True)
+            st.download_button("Download ESRS datapoints CSV", dp_df.to_csv(index=False).encode(), "esrs_datapoints.csv", "text/csv")
+
+with tab_cross:
+    st.caption(
+        "One row per finding. Equivalence is filled in only where a standard-setter has said so. "
+        "BRSR cells are a thematic overlap, not a SEBI equivalence. "
+        "GHG scopes: https://www.ifrs.org/news-and-events/news/2025/06/gri-102-ifrs-s2-reporting-and-equivalence/"
+    )
+    if not result.crosswalk:
+        st.info("No findings to crosswalk yet.")
+    else:
+        cross_df = pd.DataFrame(result.crosswalk)
+        st.dataframe(cross_df, width="stretch", hide_index=True)
+        st.download_button("Download crosswalk CSV", cross_df.to_csv(index=False).encode(), "framework_crosswalk.csv", "text/csv")
 
 with tab_brsr:
     brsr = result.brsr
