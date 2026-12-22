@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 380" fill="none" role="img" aria-label="Botanical illustration of sage and terracotta leaves above a faint conifer forest">
+  <defs>
+    <linearGradient id="sageLeaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9BB396"/>
+      <stop offset="100%" stop-color="#7E9A7A"/>
+    </linearGradient>
+    <linearGradient id="sageDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7E9A7A"/>
+      <stop offset="100%" stop-color="#5F7A5C"/>
+    </linearGradient>
+    <linearGradient id="terraLeaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C97A58"/>
+      <stop offset="100%" stop-color="#B5603F"/>
+    </linearGradient>
+    <linearGradient id="terraSoft" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#B5603F"/>
+      <stop offset="100%" stop-color="#D0896C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- faint conifer forest -->
+  <g fill="#7E9A7A" opacity="0.16">
+    <path d="M18 318 L42 248 L66 318 Z"/>
+    <path d="M28 318 L42 268 L56 318 Z"/>
+    <path d="M52 322 L86 230 L120 322 Z"/>
+    <path d="M68 322 L86 258 L104 322 Z"/>
+    <path d="M108 324 L138 252 L168 324 Z"/>
+    <path d="M122 324 L138 276 L154 324 Z"/>
+    <path d="M300 326 L332 246 L364 326 Z"/>
+    <path d="M316 326 L332 272 L348 326 Z"/>
+    <path d="M348 328 L386 228 L424 328 Z"/>
+    <path d="M366 328 L386 258 L406 328 Z"/>
+    <path d="M404 330 L430 268 L456 330 Z"/>
+    <path d="M416 330 L430 286 L444 330 Z"/>
+  </g>
+  <g fill="#5F7A5C" opacity="0.10">
+    <path d="M0 334 L24 286 L48 334 Z"/>
+    <path d="M188 336 L214 278 L240 336 Z"/>
+    <path d="M250 338 L278 286 L306 338 Z"/>
+    <path d="M430 336 L448 300 L466 336 Z"/>
+  </g>
+  <path d="M0 332 C80 324 160 338 240 330 C320 322 390 336 460 328 L460 380 L0 380 Z" fill="#7E9A7A" opacity="0.08"/>
+
+  <!-- stems -->
+  <g stroke="#6B7F68" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.85">
+    <path d="M228 318 C226 250 214 196 198 148"/>
+    <path d="M228 318 C236 248 258 198 286 154"/>
+    <path d="M228 318 C214 268 176 236 142 214"/>
+    <path d="M228 318 C248 270 292 246 328 228"/>
+    <path d="M198 148 C186 122 168 104 146 92"/>
+    <path d="M286 154 C304 128 328 112 354 104"/>
+  </g>
+
+  <!-- large sage leaves -->
+  <g>
+    <path d="M198 148 C168 118 128 112 108 138 C132 156 168 168 198 148 Z" fill="url(#sageLeaf)"/>
+    <path d="M198 148 C176 136 148 134 128 142" stroke="#5F7A5C" stroke-width="0.8" opacity="0.55"/>
+    <path d="M146 92 C118 70 86 78 78 108 C108 118 136 112 146 92 Z" fill="url(#sageDeep)"/>
+    <path d="M146 92 C128 86 108 90 94 100" stroke="#4F684C" stroke-width="0.7" opacity="0.5"/>
+    <path d="M286 154 C318 122 360 118 378 146 C350 164 314 172 286 154 Z" fill="url(#sageLeaf)"/>
+    <path d="M286 154 C310 142 338 140 358 148" stroke="#5F7A5C" stroke-width="0.8" opacity="0.55"/>
+    <path d="M354 104 C384 78 418 86 424 116 C394 128 366 122 354 104 Z" fill="url(#sageDeep)"/>
+    <path d="M354 104 C372 96 394 100 408 110" stroke="#4F684C" stroke-width="0.7" opacity="0.5"/>
+    <path d="M142 214 C104 196 72 214 70 246 C104 252 134 238 142 214 Z" fill="url(#sageLeaf)"/>
+    <path d="M328 228 C366 208 400 226 402 258 C368 266 338 250 328 228 Z" fill="url(#sageLeaf)"/>
+  </g>
+
+  <!-- terracotta leaves -->
+  <g>
+    <path d="M214 196 C188 168 154 170 146 198 C172 214 202 216 214 196 Z" fill="url(#terraLeaf)"/>
+    <path d="M214 196 C196 186 174 186 160 194" stroke="#8E4A32" stroke-width="0.7" opacity="0.45"/>
+    <path d="M250 188 C278 160 314 164 322 192 C294 208 264 208 250 188 Z" fill="url(#terraSoft)"/>
+    <path d="M250 188 C270 178 292 180 306 188" stroke="#8E4A32" stroke-width="0.7" opacity="0.45"/>
+    <path d="M176 248 C148 232 122 246 124 272 C150 276 172 264 176 248 Z" fill="url(#terraLeaf)" opacity="0.92"/>
+    <path d="M292 252 C322 234 350 248 348 274 C322 280 300 266 292 252 Z" fill="url(#terraSoft)" opacity="0.92"/>
+  </g>
+
+  <!-- smaller sage sprigs -->
+  <g>
+    <path d="M168 168 C150 150 128 154 124 174 C142 182 160 180 168 168 Z" fill="#8EAA88"/>
+    <path d="M318 166 C338 148 360 152 364 172 C346 180 328 178 318 166 Z" fill="#8EAA88"/>
+    <path d="M188 268 C170 256 154 266 156 284 C172 286 186 278 188 268 Z" fill="#7E9A7A"/>
+    <path d="M274 270 C292 256 310 266 308 284 C292 288 278 280 274 270 Z" fill="#7E9A7A"/>
+  </g>
+
+  <!-- berries / seed heads -->
+  <g fill="#B5603F">
+    <circle cx="132" cy="128" r="3.2"/>
+    <circle cx="124" cy="136" r="2.4"/>
+    <circle cx="140" cy="136" r="2.2"/>
+    <circle cx="368" cy="132" r="3.2"/>
+    <circle cx="376" cy="140" r="2.4"/>
+    <circle cx="360" cy="140" r="2.2"/>
+  </g>
+  <g fill="#7E9A7A">
+    <circle cx="96" cy="188" r="2.6"/>
+    <circle cx="388" cy="190" r="2.6"/>
+  </g>
+
+  <!-- fine vein marks -->
+  <g stroke="#F3EEE3" stroke-width="0.7" opacity="0.35" fill="none">
+    <path d="M186 146 C164 132 140 130 122 140"/>
+    <path d="M300 152 C324 138 348 136 366 146"/>
+    <path d="M136 214 C112 206 90 216 82 234"/>
+    <path d="M336 226 C360 216 382 226 390 244"/>
+  </g>
+</svg>

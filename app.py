@@ -8,6 +8,7 @@ import os
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from streamlit import config as st_config
 
 from esg_analyser.analyse import analyse, default_profile
 from esg_analyser.pdf import PdfReadError, pages_from_bytes
@@ -15,26 +16,38 @@ from esg_analyser.regulations import (
     CBAM_GOODS,
     CBAM_MASS_GOODS,
     LAST_REVIEWED,
+    LIKELY,
+    MAYBE,
     NO,
+    NOT_RELEVANT,
     NOT_SURE,
-    STATUS_STYLE,
+    UNLIKELY,
+    VOLUNTARY,
     YES,
     results_to_dataframe,
 )
 
 st.set_page_config(
-    page_title="ESG Analyser — EU, UAE and India",
+    page_title="CARSON · ESG Report Analyser",
     page_icon="🌿",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-GREEN = "#0C7C43"
-EMERALD = "#17A05F"
-INK = "#10201A"
-MUTED = "#59635C"
-TRACK = "#EDF1EE"
-AMBER = "#E0BC6B"
+SAGE = "#7E9A7A"
+SAGE_DEEP = "#4F6B4C"
+TERRACOTTA = "#B5603F"
+INK = "#2B2B2B"
+MUTED = "#5C574E"
+TRACK = "#E4DCCE"
+CREAM = "#F3EEE3"
+REG_STATUS_STYLE = {
+    LIKELY: ("#F6E4DC", "#B5603F"),
+    MAYBE: ("#F3E6C8", "#8A6230"),
+    UNLIKELY: ("#E4EDE3", "#4F6B4C"),
+    NOT_RELEVANT: ("#E8E4DB", "#5C574E"),
+    VOLUNTARY: ("#E7EDE6", "#4F6B4C"),
+}
 
 
 def load_css(path: str = "style.css") -> None:
@@ -43,7 +56,16 @@ def load_css(path: str = "style.css") -> None:
             st.markdown(f"<style>{handle.read()}</style>", unsafe_allow_html=True)
 
 
+def load_svg(path: str) -> str:
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    return ""
+
+
 load_css()
+BOTANICAL_SVG = load_svg("assets/botanical_hero.svg")
+MAX_UPLOAD_MB = int(st_config.get_option("server.maxUploadSize"))
 
 
 @st.cache_data(show_spinner=False)
@@ -62,9 +84,26 @@ def metric_card(label: str, value_html: str, note: str) -> None:
 def ring_html(score: int) -> str:
     deg = round(score * 3.6)
     return (
-        f'<div class="ring" style="background:conic-gradient({EMERALD} {deg}deg, #CFE7D8 {deg}deg 360deg);">'
+        f'<div class="ring" style="background:conic-gradient({SAGE} {deg}deg, #D5E0D3 {deg}deg 360deg);">'
         f'<div class="ring-hole"><span class="ring-num">{score}</span>'
         f'<span class="ring-den">/100</span></div></div>'
+    )
+
+
+def status_pill(label: str, kind: str) -> str:
+    return f'<span class="status-pill {html.escape(kind)}">{html.escape(label)}</span>'
+
+
+def finding_card(title: str, pill_html: str, meta: str, quote: str = "", page: str = "") -> str:
+    quote_html = ""
+    if quote:
+        page_html = f'<span class="finding-page">{html.escape(page)}</span>' if page else ""
+        quote_html = f'<p class="finding-quote">{page_html}{html.escape(quote)}</p>'
+    meta_html = f'<div class="finding-meta">{html.escape(meta)}</div>' if meta else ""
+    return (
+        '<div class="finding-card"><div class="finding-head">'
+        f'<div class="finding-title">{html.escape(title)}</div>{pill_html}</div>'
+        f"{meta_html}{quote_html}</div>"
     )
 
 
@@ -77,21 +116,21 @@ def plot_radar(pillar_scores: dict[str, int]):
             r=values + [values[0]],
             theta=categories + [categories[0]],
             fill="toself",
-            fillcolor="rgba(23,160,95,0.18)",
-            line=dict(color=EMERALD, width=2.5),
-            marker=dict(color=GREEN, size=6),
+            fillcolor="rgba(126,154,122,0.22)",
+            line=dict(color=SAGE_DEEP, width=2.2),
+            marker=dict(color=SAGE, size=6),
         )
     )
     fig.update_layout(
         polar=dict(
             bgcolor="rgba(0,0,0,0)",
-            radialaxis=dict(visible=True, range=[0, 100], gridcolor="#E9EEEB", tickfont=dict(color="#8A968E", size=10)),
-            angularaxis=dict(gridcolor="#E4EAE6", tickfont=dict(color=MUTED, size=12)),
+            radialaxis=dict(visible=True, range=[0, 100], gridcolor="#E4DCCE", tickfont=dict(color="#8A8378", size=10)),
+            angularaxis=dict(gridcolor="#DDD4C6", tickfont=dict(color=MUTED, size=12)),
         ),
         showlegend=False,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Hanken Grotesk", color=MUTED),
+        font=dict(family="Inter, sans-serif", color=MUTED),
         height=360,
         margin=dict(l=50, r=50, t=30, b=30),
     )
@@ -104,18 +143,18 @@ def plot_frameworks(names: list[str], values: list[int]):
             x=values[::-1],
             y=names[::-1],
             orientation="h",
-            marker=dict(color=[EMERALD if value >= 50 else AMBER for value in values[::-1]], cornerradius=5),
+            marker=dict(color=[SAGE if value >= 50 else "#C4A46A" for value in values[::-1]]),
             text=[f"{value}%" for value in values[::-1]],
             textposition="outside",
-            textfont=dict(family="Hanken Grotesk", size=13, color=INK),
+            textfont=dict(family="Inter, sans-serif", size=13, color=INK),
         )
     )
     fig.update_layout(
-        xaxis=dict(range=[0, 118], gridcolor=TRACK, zeroline=False, tickfont=dict(color="#8A968E", size=11)),
+        xaxis=dict(range=[0, 118], gridcolor=TRACK, zeroline=False, tickfont=dict(color="#8A8378", size=11)),
         yaxis=dict(tickfont=dict(color=INK, size=13)),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Hanken Grotesk", color=MUTED),
+        font=dict(family="Inter, sans-serif", color=MUTED),
         height=360,
         margin=dict(l=10, r=20, t=30, b=30),
         bargap=0.45,
@@ -123,11 +162,43 @@ def plot_frameworks(names: list[str], values: list[int]):
     return fig
 
 
+def render_masthead() -> None:
+    st.markdown(
+        '<div class="masthead"><div class="mast-brand">CARSON · ESG REPORT ANALYSER</div></div>'
+        '<hr class="top-rule">',
+        unsafe_allow_html=True,
+    )
+
+
+def render_hero(*, compact: bool = False) -> None:
+    klass = "hero hero-compact" if compact else "hero"
+    art = "" if compact else f'<div class="hero-art">{BOTANICAL_SVG}</div>'
+    st.markdown(
+        f'<div class="{klass}"><div class="hero-copy">'
+        "<h1>Screen the regime the report actually claims<span class=\"stop\">.</span></h1>"
+        '<div class="hero-rule"></div>'
+        '<div class="hero-kicker">UPLOAD. DETECT. READ THE QUOTE.</div>'
+        "<p>Upload a sustainability PDF. The summary follows CSRD/ESRS, IFRS S1/S2, ADX and DFM guidance, "
+        "or SEBI BRSR when the document names them. It does not assign every report a CSRD score.</p>"
+        f"</div>{art}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_regimes_footer() -> None:
+    st.markdown(
+        '<div class="regimes-row"><span class="regimes-label">Regimes we screen</span>'
+        '<span class="tag">CSRD/ESRS</span><span class="tag">IFRS S1/S2</span>'
+        '<span class="tag">SEBI BRSR</span><span class="tag">ADX·DFM</span>'
+        '<span class="tag">Directive 2024/825</span></div>',
+        unsafe_allow_html=True,
+    )
+
+
 with st.sidebar:
     st.markdown(
-        '<div class="side-logo"><div class="side-logo-mark">E</div>'
-        '<div><div class="side-logo-name">ESG Analyser</div>'
-        '<div class="side-logo-sub">EU · UAE · India</div></div></div>',
+        '<div class="side-logo"><div class="side-logo-name">CARSON</div>'
+        '<div class="side-logo-sub">ESG Report Analyser · EU · UAE · India</div></div>',
         unsafe_allow_html=True,
     )
     focus = st.radio(
@@ -208,23 +279,8 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-st.markdown(
-    '<div class="hero" style="background-image: radial-gradient(circle at 20% 0%, rgba(23,160,95,.5), transparent 50%), linear-gradient(135deg, #0B4A2C, #0C7C43);">'
-    '<div class="eyebrow">EU · UAE · India</div>'
-    "<h1>Screen the regime the report actually claims.</h1>"
-    "<p>Upload a sustainability PDF. The summary follows CSRD/ESRS, IFRS S1/S2, ADX and DFM guidance, "
-    "or SEBI BRSR when the document names them. It does not assign every report a CSRD score.</p>"
-    "</div>",
-    unsafe_allow_html=True,
-)
-st.markdown(
-    '<div class="tag-row">'
-    '<span class="tag">CSRD / ESRS</span><span class="tag">IFRS S1/S2</span>'
-    '<span class="tag">SEBI BRSR</span><span class="tag">ADX · DFM</span>'
-    '<span class="tag">Directive 2024/825</span>'
-    "</div>",
-    unsafe_allow_html=True,
-)
+render_masthead()
+hero_slot = st.empty()
 
 uploaded = st.file_uploader(
     "Upload a sustainability report PDF",
@@ -232,21 +288,48 @@ uploaded = st.file_uploader(
     help="Text PDFs work best. Scanned pages and password-protected files are rejected.",
     label_visibility="collapsed",
 )
+st.markdown(
+    f'<div class="upload-help">Text PDFs work best. Scanned pages and password-protected files are rejected. '
+    f"PDF · up to {MAX_UPLOAD_MB} MB.</div>",
+    unsafe_allow_html=True,
+)
+if uploaded is not None:
+    st.markdown(
+        """<style>
+        [data-testid="stFileUploaderDropzone"]::before,
+        [data-testid="stFileUploaderDropzone"]::after { content: none !important; display: none !important; }
+        [data-testid="stFileUploaderDropzone"] {
+          min-height: 0 !important; clip-path: none !important; padding: 16px 18px !important;
+          align-items: stretch !important; box-shadow: none;
+        }
+        [data-testid="stFileUploaderDropzone"] button { font-size: 13px !important; color: #2B2B2B !important; }
+        [data-testid="stFileUploaderDropzone"] button * { font-size: inherit !important; color: inherit !important; }
+        [data-testid="stFileUploaderDropzone"] button::after { content: none !important; }
+        </style>""",
+        unsafe_allow_html=True,
+    )
+
+with hero_slot:
+    render_hero(compact=uploaded is not None)
 
 if uploaded is None:
-    columns = st.columns(3)
-    steps = [
-        ("01", "Upload", "A CSRD statement, a UAE ESG report, or an Indian BRSR."),
-        ("02", "Detect", "Word-boundary checks name the regimes the PDF actually uses."),
-        ("03", "Read the quote", "Every gap and claim keeps the sentence and the page."),
-    ]
-    for column, (num, title, body) in zip(columns, steps):
-        with column:
-            st.markdown(
-                f'<div class="step-card"><div class="step-num">{num}</div>'
-                f'<div class="step-title">{title}</div><div class="step-body">{body}</div></div>',
-                unsafe_allow_html=True,
-            )
+    st.markdown(
+        '<div class="steps-row">'
+        '<div class="step-card"><div class="step-num">01</div>'
+        '<div class="step-title">Upload</div>'
+        '<div class="step-body">A CSRD statement, a UAE ESG report, or an Indian BRSR.</div></div>'
+        '<div class="step-rule"></div>'
+        '<div class="step-card"><div class="step-num">02</div>'
+        '<div class="step-title">Detect</div>'
+        '<div class="step-body">Word-boundary checks name the regimes the PDF actually uses.</div></div>'
+        '<div class="step-rule"></div>'
+        '<div class="step-card"><div class="step-num">03</div>'
+        '<div class="step-title">Read the quote</div>'
+        '<div class="step-body">Every gap and claim keeps the sentence and the page.</div></div>'
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    render_regimes_footer()
     st.markdown(
         '<div class="footer-note">Processed in-session. Reports are not stored. '
         f"Rules last reviewed {LAST_REVIEWED}.</div>",
@@ -340,6 +423,7 @@ with tab_dash:
     )
     st.markdown(f'<div class="panel"><div class="panel-title">Recommended next actions</div>{recs}</div>', unsafe_allow_html=True)
     framework_rows = []
+    framework_cards = []
     for item in result.frameworks:
         if not item.claimed and item.framework.jurisdiction not in {focus, "Global"} and focus != "Auto-detect":
             continue
@@ -357,6 +441,21 @@ with tab_dash:
                 "Source": item.framework.source_url,
             }
         )
+        pill = status_pill("Claimed", "claimed") if item.claimed else status_pill("Not mentioned", "absent")
+        meta_bits = [item.framework.binding]
+        if item.claimed:
+            meta_bits.append(f"Coverage {item.coverage}")
+        framework_cards.append(
+            finding_card(
+                item.framework.name,
+                pill,
+                " · ".join(meta_bits),
+                "" if hit is None else hit.sentence,
+                "" if hit is None else f"p.{hit.page}",
+            )
+        )
+    if framework_cards:
+        st.markdown('<div class="panel-title">Named regimes</div>' + "".join(framework_cards), unsafe_allow_html=True)
     if framework_rows:
         st.dataframe(pd.DataFrame(framework_rows), width="stretch", hide_index=True)
 
@@ -364,6 +463,21 @@ with tab_gaps:
     if not result.gaps:
         st.success("No rule-based disclosure gaps for the regimes this report claims.")
     else:
+        gap_cards = []
+        for gap in result.gaps:
+            kind = "gap" if gap.severity == "High" else ("medium" if gap.severity == "Medium" else "low")
+            gap_cards.append(
+                finding_card(
+                    gap.title,
+                    status_pill(gap.severity, kind if gap.severity != "High" else "gap"),
+                    gap.regime,
+                    gap.sentence,
+                    "" if not gap.page else f"p.{gap.page}",
+                )
+            )
+            if gap.recommendation:
+                gap_cards.append(f'<div class="finding-meta" style="margin:-4px 0 14px 4px;">{html.escape(gap.recommendation)}</div>')
+        st.markdown("".join(gap_cards), unsafe_allow_html=True)
         gap_df = pd.DataFrame(
             [
                 {
@@ -389,6 +503,19 @@ with tab_claims:
     if not result.claims:
         st.success("None of the watched claim phrases were found.")
     else:
+        claim_cards = []
+        for claim in result.claims:
+            kind = {"High": "gap", "Medium": "medium", "Low": "low"}.get(claim.risk, "mentioned")
+            claim_cards.append(
+                finding_card(
+                    claim.phrase,
+                    status_pill(claim.risk, kind),
+                    f"{claim.claim_type} · {claim.reason}",
+                    claim.sentence,
+                    f"p.{claim.page}",
+                )
+            )
+        st.markdown("".join(claim_cards), unsafe_allow_html=True)
         claim_df = pd.DataFrame(
             [
                 {
@@ -424,6 +551,30 @@ with tab_esrs:
             st.download_button("Download ESRS topics CSV", esrs_df.to_csv(index=False).encode(), "esrs_topic_coverage.csv", "text/csv")
         if result.datapoints:
             st.markdown('<div class="panel-title">ESRS 2 and E1 datapoints</div>', unsafe_allow_html=True)
+            dp_cards = []
+            for row in result.datapoints:
+                status_label = str(row.get("Status") or "")
+                lowered = status_label.lower()
+                if lowered == "evidenced":
+                    kind = "present"
+                elif lowered in {"thin", "not addressed"}:
+                    kind = "gap"
+                else:
+                    kind = "absent"
+                title = f"{row.get('Datapoint', '')} · {row.get('Disclosure', '')}".strip(" ·")
+                quote = str(row.get("Evidence") or "")
+                page = row.get("Page") or ""
+                dp_cards.append(
+                    finding_card(
+                        title,
+                        status_pill(status_label or "Not mentioned", kind),
+                        str(row.get("Standard") or ""),
+                        quote,
+                        f"p.{page}" if page else "",
+                    )
+                )
+            if dp_cards:
+                st.markdown("".join(dp_cards), unsafe_allow_html=True)
             dp_df = pd.DataFrame(result.datapoints)
             st.dataframe(dp_df, width="stretch", hide_index=True)
             st.download_button("Download ESRS datapoints CSV", dp_df.to_csv(index=False).encode(), "esrs_datapoints.csv", "text/csv")
@@ -459,6 +610,26 @@ with tab_brsr:
             st.dataframe(section_df, width="stretch", hide_index=True)
         with right:
             st.dataframe(principle_df, width="stretch", hide_index=True)
+        core_cards = []
+        for row in brsr.core:
+            status_label = row.status
+            lowered = status_label.lower()
+            if lowered == "disclosed":
+                kind = "present"
+            elif lowered == "mentioned":
+                kind = "mentioned"
+            else:
+                kind = "absent"
+            core_cards.append(
+                finding_card(
+                    row.attribute,
+                    status_pill(status_label, kind),
+                    row.value,
+                    row.sentence,
+                    "" if not row.page else f"p.{row.page}",
+                )
+            )
+        st.markdown("".join(core_cards), unsafe_allow_html=True)
         core_df = pd.DataFrame(
             [
                 {
@@ -488,6 +659,18 @@ with tab_ghg:
     if not result.facts:
         st.info("No Scope figure, base year, net-zero year or assurance statement was extracted.")
     else:
+        fact_cards = []
+        for fact in result.facts:
+            fact_cards.append(
+                finding_card(
+                    fact.label,
+                    status_pill("Present", "present"),
+                    fact.value,
+                    fact.sentence,
+                    f"p.{fact.page}",
+                )
+            )
+        st.markdown("".join(fact_cards), unsafe_allow_html=True)
         fact_df = pd.DataFrame(
             [{"Item": fact.label, "Value": fact.value, "Page": fact.page, "Sentence": fact.sentence} for fact in result.facts]
         )
@@ -497,7 +680,7 @@ with tab_ghg:
 with tab_reg:
     st.caption(f"Primary sources are on each card. Rules last reviewed {LAST_REVIEWED}. This is a screen, not legal advice.")
     for card in result.regulations:
-        bg, fg = STATUS_STYLE[card.status]
+        bg, fg = REG_STATUS_STYLE.get(card.status, ("#E8E4DB", "#5C574E"))
         facts = "".join(f"<li>{html.escape(fact)}</li>" for fact in card.key_facts)
         actions = "".join(
             f'<div class="rec-item"><span class="rec-num">{index:02d}</span><span>{html.escape(action)}</span></div>'
@@ -529,6 +712,7 @@ with tab_text:
     preview = "\n".join(f"--- page {item.number} ---\n{item.text}" for item in pages)
     st.text_area("Extracted text", preview[:8000], height=420, label_visibility="collapsed")
 
+render_regimes_footer()
 st.markdown(
     '<div class="footer-note">Screening output, not an assurance opinion. '
     "In-session · no API key · word-boundary rules.</div>",
