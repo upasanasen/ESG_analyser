@@ -22,7 +22,36 @@ _NUMBER = re.compile(
     r"(million|mn|billion|bn|thousand|kt|mt|tonnes|tons|t|%|percent)?",
     re.I,
 )
-_UNIT = re.compile(r"\b(tco2e|t co2e|co2e|tonnes|tons|mtco2e)\b", re.I)
+_UNIT = re.compile(r"\b(tco2e|t co2e|co2e|tonnes|tons|mtco2e|mt co2e)\b", re.I)
+_GHG_FIGURE = re.compile(
+    r"(?<![,\d])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*"
+    r"(million|mn|billion|bn|thousand|kt|mt)?\s*"
+    r"(tco2e|t co2e|co2e|mtco2e|tonnes of co2e)",
+    re.I,
+)
+_PERCENT = re.compile(r"\b\d+(?:\.\d+)?\s*(?:%|percent)\b", re.I)
+_MONEY = re.compile(
+    r"\b(?:aed|usd|eur|gbp)\s*\d|\b\d+(?:\.\d+)?\s*(?:million|billion|mn|bn)\b",
+    re.I,
+)
+_PRICE = re.compile(
+    r"(?:(?:usd|aed|eur|\$)\s*\d+(?:\.\d+)?)|(?:\d+(?:\.\d+)?\s*(?:usd|aed|eur|/t|/tco2e|per tonne|per tco2e))",
+    re.I,
+)
+_FINANCED_METHOD = re.compile(
+    r"\b(pcaf(?:'s)? classification|partnership for carbon accounting financials standard|"
+    r"financed emissions methodology|measured (?:using|under|with) pcaf|pcaf standard)\b",
+    re.I,
+)
+_FINANCED_SPLIT = re.compile(r"\b(asset class(?:es)?|by sector|sector(?:al)? breakdown|business loans|project finance)\b", re.I)
+_FINANCED_COVER = re.compile(
+    r"\b(coverage|portfolio coverage|\d+(?:\.\d+)?\s*% of (?:the )?(?:portfolio|exposure|financed emissions|corporate))\b",
+    re.I,
+)
+_GOVERNANCE_ONLY = re.compile(
+    r"\b(reviewed and approved|committee|framework and guidelines|meeting highlights)\b",
+    re.I,
+)
 _FI = re.compile(
     r"\b(commercial bank|investment bank|asset management|financed emissions|"
     r"lending portfolio|islamic bank|wholesale bank|retail bank|insurer|insurance)\b",
@@ -145,23 +174,12 @@ def _status_for(item: dict, pages: list[Page], fi: bool) -> dict:
     row["Page"] = str(page.number)
     row["Quote"] = quote
 
-    if item.get("needs_number"):
-        page_has_figure = bool(_UNIT.search(page_text) and _NUMBER.search(page_text) and phrase_re_scope(item, page_text))
-        if (numbered and _UNIT.search(window)) or page_has_figure:
-            row["Status"] = "Disclosed"
-            row["Gap note"] = ""
-            if page_has_figure and not (numbered and _UNIT.search(window)):
-                match = original_phrase_re(phrase).search(page_text)
-                if match:
-                    row["Quote"] = readable_quote(page_text, match.start(), match.end()) or quote
-            return row
-        row["Status"] = "Partial"
-        row["Gap note"] = (
-            f"{item['title']} is mentioned, but a quantified figure with a GHG unit was not found next to the disclosure."
-        )
-        return row
+    metric = item.get("metric") or ("ghg_scope" if item.get("needs_number") else "")
+    if metric:
+        return _score_metric(item, metric, pages, row, page, phrase, quote)
 
     if heading_only or cues < 1:
+
         row["Status"] = "Partial"
         row["Gap note"] = (
             f"The report mentions {phrase}, but the surrounding text does not cover the substance of "
@@ -171,6 +189,121 @@ def _status_for(item: dict, pages: list[Page], fi: bool) -> dict:
 
     row["Status"] = "Disclosed"
     row["Gap note"] = ""
+    return row
+
+
+def _page_blob(pages: list[Page], page: Page) -> str:
+    nearby = [item.text or "" for item in pages if abs(item.number - page.number) <= 1]
+    return "\n".join(nearby) if nearby else (page.text or "")
+
+
+def _score_metric(item: dict, metric: str, pages: list[Page], row: dict, page: Page, phrase: str, quote: str) -> dict:
+    blob = _page_blob(pages, page)
+    window = f"{quote}\n{blob}"
+    if metric == "financed_emissions":
+        return _score_financed(item, pages, row, page, quote)
+    if metric == "ghg_scope":
+        figure = bool(_GHG_FIGURE.search(window) and phrase_re_scope(item, window))
+        if figure:
+            row["Status"] = "Disclosed"
+            row["Gap note"] = ""
+            return row
+        row["Status"] = "Partial"
+        row["Gap note"] = (
+            f"{item['title']} is mentioned, but a quantified figure with a GHG unit was not found next to the disclosure."
+        )
+        return row
+    if metric == "exposure":
+        quantified = bool(_PERCENT.search(window) or _MONEY.search(window) or _GHG_FIGURE.search(window))
+        if quantified and re.search(r"\b(asset|portfolio|exposure|lending|investment|percent|%)\b", window, re.I):
+            row["Status"] = "Disclosed"
+            row["Gap note"] = ""
+            return row
+        row["Status"] = "Partial"
+        row["Gap note"] = (
+            f"{item['title']} is mentioned, but the amount or percentage of assets or activities was not found."
+        )
+        return row
+    if metric == "capital":
+        if _MONEY.search(window):
+            row["Status"] = "Disclosed"
+            row["Gap note"] = ""
+            return row
+        row["Status"] = "Partial"
+        row["Gap note"] = f"{item['title']} is mentioned, but no amount of capital deployed was found."
+        return row
+    if metric == "carbon_price":
+        if _PRICE.search(window) or re.search(r"\b\d+(?:\.\d+)?\s*(?:usd|aed|eur)?\s*(?:per|/)\s*t", window, re.I):
+            row["Status"] = "Disclosed"
+            row["Gap note"] = ""
+            return row
+        row["Status"] = "Partial"
+        row["Gap note"] = (
+            f"{item['title']} is mentioned, but the price per metric tonne used in decision-making was not found."
+        )
+        return row
+    row["Status"] = "Partial"
+    row["Gap note"] = f"The report mentions {phrase}, but the metric disclosure is incomplete."
+    return row
+
+
+def _score_financed(item: dict, pages: list[Page], row: dict, page: Page, quote: str) -> dict:
+    """Disclosed only when financed emissions are actually reported.
+
+    A committee reviewing a financed-emissions framework is governance
+    context, not the IFRS S2 Category 15 disclosure.
+    """
+
+    best = None
+    for candidate in pages:
+        text = candidate.text or ""
+        match = re.search(r"financed emissions|facilitated emissions|category 15", text, re.I)
+        if not match:
+            continue
+        # Score the passage around the financed-emissions mention, not every
+        # Scope figure that happens to sit on the same page.
+        left = max(0, match.start() - 500)
+        right = min(len(text), match.end() + 700)
+        blob = text[left:right]
+        figure = bool(_GHG_FIGURE.search(blob))
+        method = bool(_FINANCED_METHOD.search(blob) or re.search(r"\bpcaf\b", blob, re.I) and re.search(r"\b(asset class|methodology|measured|classification)\b", blob, re.I))
+        split = bool(_FINANCED_SPLIT.search(blob))
+        cover = bool(_FINANCED_COVER.search(blob))
+        score = 10 * figure + 4 * method + 3 * split + 2 * cover
+        if _GOVERNANCE_ONLY.search(blob) and not figure:
+            score -= 3
+        cand_quote = readable_quote(text, match.start(), match.end())
+        packed = (score, figure, method, split, cover, candidate, cand_quote)
+        if best is None or packed[0] > best[0]:
+            best = packed
+    if best is None:
+        row["Status"] = "Partial"
+        row["Gap note"] = (
+            "Financed emissions are mentioned, but absolute figures, methodology, asset-class or sector split, and coverage were not found."
+        )
+        return row
+    _score, figure, method, split, cover, candidate, cand_quote = best
+    row["Page"] = str(candidate.number)
+    row["Quote"] = cand_quote
+    if figure and method and split and cover:
+        row["Status"] = "Disclosed"
+        row["Gap note"] = ""
+        return row
+    missing = []
+    if not figure:
+        missing.append("absolute financed-emissions figures in tCO2e")
+    if not split:
+        missing.append("an asset-class or sector breakdown")
+    if not method:
+        missing.append("the methodology, such as PCAF")
+    if not cover:
+        missing.append("portfolio coverage")
+    row["Status"] = "Partial"
+    row["Gap note"] = (
+        "Financed emissions are mentioned, but the disclosure does not yet show "
+        + ", ".join(missing)
+        + "."
+    )
     return row
 
 
@@ -197,6 +330,16 @@ def assess_ifrs(pages: list[Page], span: tuple[int, int] | None = None) -> tuple
     fi = _is_financial_institution(pages)
     rows = [_status_for(item, pool, fi) for item in requirements()]
     return rows, summarise(rows)
+
+
+def assess_issb(pages: list[Page]) -> tuple[list[dict], list[dict], tuple[int, int], str]:
+    """ISSB screen for sustainability reports, annual reports and financial reports."""
+
+    from esg_analyser.textutil import issb_selection
+
+    chosen, span, label = issb_selection(pages)
+    rows, summary = assess_ifrs(chosen or pages, None)
+    return rows, summary, span, label
 
 
 def rows_to_csv_frame(rows: list[dict]):

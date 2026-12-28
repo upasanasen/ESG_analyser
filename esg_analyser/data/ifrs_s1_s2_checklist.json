@@ -344,7 +344,8 @@
       "requirement": "Disclose absolute gross Scope 1 GHG emissions for the reporting period in metric tonnes of CO2 equivalent.",
       "mention": ["scope 1"],
       "substance": ["tco2e", "co2e", "tonnes", "tons"],
-      "needs_number": true
+      "needs_number": true,
+      "metric": "ghg_scope"
     },
     {
       "id": "S2-29a2",
@@ -355,7 +356,8 @@
       "requirement": "Disclose absolute gross Scope 2 GHG emissions, including location-based Scope 2 and information on contractual instruments.",
       "mention": ["scope 2"],
       "substance": ["tco2e", "co2e", "location-based", "market-based", "tonnes"],
-      "needs_number": true
+      "needs_number": true,
+      "metric": "ghg_scope"
     },
     {
       "id": "S2-29a3",
@@ -366,7 +368,8 @@
       "requirement": "Disclose absolute gross Scope 3 GHG emissions and the categories included.",
       "mention": ["scope 3"],
       "substance": ["tco2e", "co2e", "categor", "tonnes", "value chain"],
-      "needs_number": true
+      "needs_number": true,
+      "metric": "ghg_scope"
     },
     {
       "id": "S2-29a-method",
@@ -387,9 +390,10 @@
       "title": "Financed emissions",
       "requirement": "If activities include asset management, commercial banking or insurance, disclose additional information about financed emissions (Category 15).",
       "mention": ["financed emissions", "facilitated emissions", "category 15", "pcaf"],
-      "substance": ["asset class", "sector", "portfolio", "tco2e", "coverage", "intensity"],
+      "substance": ["asset class", "sector", "tco2e", "pcaf", "coverage", "portfolio"],
       "needs_number": false,
-      "financial_institution": true
+      "financial_institution": true,
+      "metric": "financed_emissions"
     },
     {
       "id": "S2-29b",
@@ -400,7 +404,8 @@
       "requirement": "Disclose the amount and percentage of assets or business activities vulnerable to climate-related transition risks.",
       "mention": ["transition risk", "carbon-intensive", "vulnerable to transition"],
       "substance": ["percent", "%", "exposure", "portfolio", "assets"],
-      "needs_number": false
+      "needs_number": false,
+      "metric": "exposure"
     },
     {
       "id": "S2-29c",
@@ -411,7 +416,8 @@
       "requirement": "Disclose the amount and percentage of assets or business activities vulnerable to climate-related physical risks.",
       "mention": ["physical risk", "acute physical", "chronic physical", "flood", "heat stress"],
       "substance": ["percent", "%", "exposure", "assets", "location", "vulnerable"],
-      "needs_number": false
+      "needs_number": false,
+      "metric": "exposure"
     },
     {
       "id": "S2-29d",
@@ -422,7 +428,8 @@
       "requirement": "Disclose the amount and percentage of assets or business activities aligned with climate-related opportunities.",
       "mention": ["climate opportunit", "sustainable finance", "green finance", "aligned with climate"],
       "substance": ["percent", "%", "portfolio", "lending", "investment", "amount"],
-      "needs_number": false
+      "needs_number": false,
+      "metric": "exposure"
     },
     {
       "id": "S2-29e",
@@ -433,7 +440,8 @@
       "requirement": "Disclose the amount of capital expenditure, financing or investment deployed towards climate-related risks and opportunities.",
       "mention": ["capital expenditure", "capex", "climate investment", "sustainable finance target"],
       "substance": ["aed", "usd", "million", "billion", "deployed", "invested", "financing"],
-      "needs_number": false
+      "needs_number": false,
+      "metric": "capital"
     },
     {
       "id": "S2-29f",
@@ -444,7 +452,8 @@
       "requirement": "Disclose whether and how a carbon price is applied in decision-making, and the price per metric tonne used.",
       "mention": ["internal carbon price", "internal carbon pricing", "shadow carbon", "carbon price"],
       "substance": ["per tonne", "usd", "aed", "decision", "investment", "scenario"],
-      "needs_number": false
+      "needs_number": false,
+      "metric": "carbon_price"
     },
     {
       "id": "S2-29g",

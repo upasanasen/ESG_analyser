@@ -147,6 +147,10 @@ def is_navigation_page(page: Page) -> bool:
     esrs_heads = len(re.findall(r"\besrs\s+(?:2|[esg]\d)\b", norm))
     if page_only_lines >= 6 and esrs_heads >= 4:
         return True
+    # Contents spreads put many page numbers on their own lines. A disclosure
+    # page may carry a few printed page numbers or list markers, but not dozens.
+    if page_only_lines >= 20:
+        return True
     if re.search(r"\bgri standard(?:/ other source)?\b", norm[:500]) and (
         "disclosure" in norm[:500] or "location" in norm[:500]
     ):
@@ -317,6 +321,109 @@ def original_sentences(page: Page) -> list[str]:
     text = _WS.sub(" ", page.text or "").strip()
     parts = re.split(r"(?<=[.!?])\s+", text)
     return [_strip_leading_junk(part) for part in parts if part.strip()]
+
+
+_ISSB_TERMS = (
+    "ifrs s1",
+    "ifrs s2",
+    "issb",
+    "sustainability review",
+    "esg summary",
+    "esg report",
+    "sustainability report",
+    "sustainability statement",
+    "climate-related",
+    "climate related",
+    "financed emissions",
+    "scope 1",
+    "scope 2",
+    "scope 3",
+    "tcfd",
+    "transition plan",
+    "scenario analysis",
+    "net zero",
+    "net-zero",
+)
+
+
+def issb_selection(pages: list[Page]) -> tuple[list[Page], tuple[int, int], str]:
+    """Pages that carry sustainability, climate or ISSB disclosures.
+
+    A standalone sustainability, ESG or IFRS S1/S2 report stays whole.
+    An integrated annual report keeps the relevant chapters rather than
+    every page between the first and last climate mention.
+    """
+
+    count = len(pages)
+    if count == 0:
+        return [], (1, 1), "the full report"
+    head = " ".join((page.norm or "")[:400] for page in pages[:4])
+    standalone = any(
+        token in head
+        for token in (
+            "sustainability report",
+            "esg report",
+            "ifrs s1",
+            "ifrs s2",
+            "issb report",
+            "s1 and s2",
+        )
+    )
+    if count <= 40 or standalone:
+        return list(pages), (1, count), "the full report"
+
+    dens = []
+    header_hits = []
+    for index, page in enumerate(pages):
+        if is_navigation_page(page):
+            dens.append(0)
+            continue
+        dens.append(sum((page.norm or "").count(term) for term in _ISSB_TERMS))
+        header = (page.norm or "")[:220]
+        if header.startswith("notes to the consolidated financial statements") and dens[-1] < 6:
+            dens[-1] = 0
+            continue
+        if any(token in header for token in ("sustainability review", "esg summary", "sustainability statement", "ifrs s1", "ifrs s2")):
+            header_hits.append(index)
+    relevant = [index for index, score in enumerate(dens) if score >= 3]
+    if len(relevant) < 3:
+        relevant = [index for index, score in enumerate(dens) if score >= 2]
+    relevant = sorted(set(relevant) | set(header_hits))
+    if not relevant:
+        return list(pages), (1, count), "the full report"
+
+    selected = set(relevant)
+    for left, right in zip(relevant, relevant[1:]):
+        if 0 < right - left <= 5:
+            selected.update(range(left, right + 1))
+    chosen = [pages[index] for index in sorted(selected) if not is_navigation_page(pages[index])]
+    if not chosen:
+        return list(pages), (1, count), "the full report"
+    start = chosen[0].number
+    end = chosen[-1].number
+    if len(chosen) >= int(count * 0.85):
+        return list(pages), (1, count), "the full report"
+    return chosen, (start, end), f"{_page_ranges([page.number for page in chosen])} (sustainability and climate section)"
+
+
+def _page_ranges(numbers: list[int]) -> str:
+    if not numbers:
+        return "pages"
+    ranges = []
+    start = prev = numbers[0]
+    for number in numbers[1:]:
+        if number == prev + 1:
+            prev = number
+            continue
+        ranges.append(f"{start}–{prev}" if start != prev else str(start))
+        start = prev = number
+    ranges.append(f"{start}–{prev}" if start != prev else str(start))
+    return "pages " + ", ".join(ranges)
+
+
+def issb_span(pages: list[Page]) -> tuple[int, int, str]:
+    _chosen, span, label = issb_selection(pages)
+    return span[0], span[1], label
 
 
 def analysis_span(pages: list[Page]) -> tuple[int, int, str]:

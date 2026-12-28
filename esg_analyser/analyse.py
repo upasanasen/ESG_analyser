@@ -10,7 +10,7 @@ from esg_analyser.crosswalk import build_crosswalk
 from esg_analyser.esrs import assess_esrs
 from esg_analyser.ghg import extract_facts
 from esg_analyser.ifrs_detect import claims_ifrs
-from esg_analyser.ifrs_gap import assess_ifrs
+from esg_analyser.ifrs_gap import assess_ifrs, assess_issb
 from esg_analyser.languages import detect_language
 from esg_analyser.models import Analysis, FrameworkResult, Page
 from esg_analyser.registry import FRAMEWORKS, GAP_CHECKS, active_phrases
@@ -298,3 +298,16 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
     )
     result.crosswalk = build_crosswalk(result)
     return result
+
+
+def analyse_issb(pages: list[Page]) -> dict:
+    """Run only the IFRS S1/S2 gap assessment, including on annual reports."""
+
+    rows, summary, span, span_label = assess_issb(pages)
+    return {
+        "page_count": len(pages),
+        "span": span,
+        "span_label": span_label,
+        "ifrs_gap": rows,
+        "ifrs_summary": summary,
+    }

@@ -1,13 +1,13 @@
 """IFRS S1/S2 checklist logic and the QA bugs from the live-app review."""
 
-from esg_analyser.analyse import analyse
+from esg_analyser.analyse import analyse, analyse_issb
 from esg_analyser.claims import find_claims
 from esg_analyser.esrs import assess_esrs
 from esg_analyser.ghg import extract_facts
 from esg_analyser.ifrs_detect import claims_ifrs, looks_like_scope_pair
 from esg_analyser.ifrs_gap import assess_ifrs, load_checklist, requirements
 from esg_analyser.models import Page
-from esg_analyser.textutil import is_navigation_page, normalize, readable_quote
+from esg_analyser.textutil import is_navigation_page, issb_span, normalize, readable_quote
 
 
 def page(text: str, number: int = 1) -> Page:
@@ -172,6 +172,58 @@ def test_base_year_is_not_read_from_a_table_header():
     real = page("Progress is measured against a 2019 base year for Scope 1 and Scope 2.")
     facts = extract_facts([real])
     assert any(fact.kind == "base_year" and fact.value == "2019" for fact in facts)
+
+
+def test_financed_emissions_governance_mention_is_not_disclosed():
+    weak = [
+        page(
+            "The Group ESG Committee reviewed and approved the Group Financed Emissions Framework and Guidelines. "
+            "It reviewed transition maturity assessment results for the highest emitting clients, accounting for "
+            "95% of financed emissions across eight priority sectors.",
+            number=45,
+        )
+    ]
+    row = next(item for item in assess_ifrs(weak)[0] if item["ID"] == "S2-29a-financed")
+    assert row["Status"] in {"Partial", "Missing"}
+    assert row["Status"] != "Disclosed"
+    assert row["Gap note"]
+
+
+def test_financed_emissions_need_figures_method_split_and_coverage():
+    strong = [
+        page(
+            "Financed emissions were 12,400,000 tCO2e. The methodology follows PCAF. "
+            "Absolute financed emissions are split by asset class and by sector, including business loans and project finance. "
+            "Coverage is 90% of the lending portfolio.",
+            number=18,
+        )
+    ]
+    row = next(item for item in assess_ifrs(strong)[0] if item["ID"] == "S2-29a-financed")
+    assert row["Status"] == "Disclosed"
+    assert "12,400,000" in row["Quote"] or "PCAF" in row["Quote"] or "Financed emissions" in row["Quote"]
+
+
+def test_exposure_metric_without_an_amount_stays_partial():
+    rows, _summary = assess_ifrs([page("The bank discusses transition risk in its portfolio.")])
+    row = next(item for item in rows if item["ID"] == "S2-29b")
+    assert row["Status"] == "Partial"
+
+
+def test_issb_span_finds_the_sustainability_section_in_a_long_annual_report():
+    pages = [page("Consolidated statement of financial position. Total assets and liabilities.", number=i) for i in range(1, 81)]
+    for i in range(40, 56):
+        pages[i - 1] = page(
+            "Sustainability review. Climate-related risks and financed emissions. Scope 1 and Scope 2 tCO2e. Transition plan.",
+            number=i,
+        )
+    start, end, label = issb_span(pages)
+    assert start >= 38
+    assert end <= 58
+    assert "sustainability" in label
+    assert "40" in label or "41" in label
+    result = analyse_issb(pages)
+    assert result["span"] == (start, end)
+    assert result["ifrs_gap"]
 
 
 def test_desnz_department_name_is_not_a_company_net_zero_target():
