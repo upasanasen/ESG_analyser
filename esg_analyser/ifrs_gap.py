@@ -23,10 +23,17 @@ _NUMBER = re.compile(
     re.I,
 )
 _UNIT = re.compile(r"\b(tco2e|t co2e|co2e|tonnes|tons|mtco2e|mt co2e)\b", re.I)
+_GHG_NUM = r"(?<![,\d])(\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
+_GHG_UNIT = (
+    r"(?:t\s*co2-?eq?|tco2-?eq?|mt\s*co2-?e|mtco2e|"
+    r"(?:metric\s+)?(?:tonnes?|tons?)(?:\s+of)?\s+co2-?e|co2-?eq)"
+)
 _GHG_FIGURE = re.compile(
-    r"(?<![,\d])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*"
-    r"(million|mn|billion|bn|thousand|kt|mt)?\s*"
-    r"(tco2e|t co2e|co2e|mtco2e|tonnes of co2e)",
+    rf"{_GHG_NUM}\s*(million|mn|billion|bn|thousand|kt|mt)?\s*{_GHG_UNIT}",
+    re.I,
+)
+_GHG_FIGURE_AFTER_UNIT = re.compile(
+    rf"{_GHG_UNIT}\)?\s*[:\-]?\s*{_GHG_NUM}",
     re.I,
 )
 _PERCENT = re.compile(r"\b\d+(?:\.\d+)?\s*(?:%|percent)\b", re.I)
@@ -43,7 +50,10 @@ _FINANCED_METHOD = re.compile(
     r"financed emissions methodology|measured (?:using|under|with) pcaf|pcaf standard)\b",
     re.I,
 )
-_FINANCED_SPLIT = re.compile(r"\b(asset class(?:es)?|by sector|sector(?:al)? breakdown|business loans|project finance)\b", re.I)
+_FINANCED_SPLIT = re.compile(
+    r"\b(asset class(?:es)?|by sector|per sector|sector(?:al)? breakdown|business loans|project finance)\b",
+    re.I,
+)
 _FINANCED_COVER = re.compile(
     r"\b(coverage|portfolio coverage|\d+(?:\.\d+)?\s*% of (?:the )?(?:portfolio|exposure|financed emissions|corporate))\b",
     re.I,
@@ -109,6 +119,66 @@ def _best_hit(pages: list[Page], phrases: tuple[str, ...], substance: tuple[str,
     if best is None:
         return None
     return best[1], best[2], best[3]
+
+
+_SCOPE_NOT_OWN = re.compile(
+    r"counterpart|investee|clients?'|financed emission|as a share|intensity|"
+    r"of which scope|carbon-related|"
+    r"kg co2e\s*/|tco2e\s*/|covers? scope|target is to reduce|reduction targets?",
+    re.I,
+)
+
+
+def _scope_figure_page(item: dict, pages: list[Page]) -> tuple[Page, str] | None:
+    """Find an absolute Scope figure for the reporting entity.
+
+    A counterparty, financed-emissions or intensity mention is not the
+    entity's own Scope 1, Scope 2 or Scope 3 total.
+    """
+
+    mentions = [phrase for phrase in item.get("mention") or () if phrase.strip()]
+    best: tuple[int, Page, str] | None = None
+    for candidate in pages:
+        text = candidate.text or ""
+        for phrase in mentions:
+            match = original_phrase_re(phrase).search(text)
+            if not match:
+                continue
+            window = text[max(0, match.start() - 180) : match.end() + 480]
+            if _SCOPE_NOT_OWN.search(window) or not _has_ghg_figure(window):
+                continue
+            score = 2
+            if re.search(r"\bgross scope\b", window, re.I):
+                score += 3
+            if best is None or score > best[0]:
+                best = (score, candidate, readable_quote(text, match.start(), match.end()))
+    if best is None:
+        return None
+    return best[1], best[2]
+
+
+def _has_ghg_figure(text: str) -> bool:
+    """True when a GHG quantity is written before or after the unit.
+
+    European reports use tCO2eq, space thousands separators, and table
+    headers that put the unit above or before the figure.
+    """
+
+    blob = text or ""
+    if _GHG_FIGURE.search(blob) or _GHG_FIGURE_AFTER_UNIT.search(blob):
+        return True
+    for unit in re.finditer(_GHG_UNIT, blob, re.I):
+        window = blob[max(0, unit.start() - 80) : unit.end() + 80]
+        for match in re.finditer(r"(?<![\d.,])(\d{1,3}(?:[ ,]\d{3})+|\d{2,})(?!\s*%)", window):
+            raw = match.group(1).replace(" ", "").replace(",", "")
+            if not raw.isdigit():
+                continue
+            value = int(raw)
+            if 1990 <= value <= 2035:
+                continue
+            if value >= 10:
+                return True
+    return False
 
 
 def phrase_re_scope(item: dict, text: str) -> bool:
@@ -203,8 +273,11 @@ def _score_metric(item: dict, metric: str, pages: list[Page], row: dict, page: P
     if metric == "financed_emissions":
         return _score_financed(item, pages, row, page, quote)
     if metric == "ghg_scope":
-        figure = bool(_GHG_FIGURE.search(window) and phrase_re_scope(item, window))
-        if figure:
+        figure_page = _scope_figure_page(item, pages)
+        if figure_page is not None:
+            candidate, cand_quote = figure_page
+            row["Page"] = str(candidate.number)
+            row["Quote"] = cand_quote
             row["Status"] = "Disclosed"
             row["Gap note"] = ""
             return row
@@ -255,6 +328,16 @@ def _score_financed(item: dict, pages: list[Page], row: dict, page: Page, quote:
     """
 
     best = None
+    chapter = "\n".join(candidate.text or "" for candidate in pages)
+    # A CSRD financed-emissions note often splits the figure, PCAF method,
+    # asset-class table and coverage across neighbouring pages.
+    chapter_figure = _has_ghg_figure(chapter)
+    chapter_method = bool(
+        _FINANCED_METHOD.search(chapter)
+        or (re.search(r"\bpcaf\b", chapter, re.I) and re.search(r"\b(asset class|methodology|measured|classification|data quality)\b", chapter, re.I))
+    )
+    chapter_split = bool(_FINANCED_SPLIT.search(chapter))
+    chapter_cover = bool(_FINANCED_COVER.search(chapter) or re.search(r"\b\d+(?:\.\d+)?\s*% of (?:the )?(?:group'?s )?(?:balance sheet|lending|loans|portfolio|exposure)\b", chapter, re.I))
     for candidate in pages:
         text = candidate.text or ""
         match = re.search(r"financed emissions|facilitated emissions|category 15", text, re.I)
@@ -262,10 +345,10 @@ def _score_financed(item: dict, pages: list[Page], row: dict, page: Page, quote:
             continue
         # Score the passage around the financed-emissions mention, not every
         # Scope figure that happens to sit on the same page.
-        left = max(0, match.start() - 500)
-        right = min(len(text), match.end() + 700)
+        left = max(0, match.start() - 900)
+        right = min(len(text), match.end() + 1400)
         blob = text[left:right]
-        figure = bool(_GHG_FIGURE.search(blob))
+        figure = bool(_has_ghg_figure(blob) or _has_ghg_figure(text))
         method = bool(_FINANCED_METHOD.search(blob) or re.search(r"\bpcaf\b", blob, re.I) and re.search(r"\b(asset class|methodology|measured|classification)\b", blob, re.I))
         split = bool(_FINANCED_SPLIT.search(blob))
         cover = bool(_FINANCED_COVER.search(blob))
@@ -283,6 +366,10 @@ def _score_financed(item: dict, pages: list[Page], row: dict, page: Page, quote:
         )
         return row
     _score, figure, method, split, cover, candidate, cand_quote = best
+    figure = figure or chapter_figure
+    method = method or chapter_method
+    split = split or chapter_split
+    cover = cover or chapter_cover
     row["Page"] = str(candidate.number)
     row["Quote"] = cand_quote
     if figure and method and split and cover:

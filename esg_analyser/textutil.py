@@ -129,8 +129,14 @@ def is_navigation_page(page: Page) -> bool:
         )
     )
     title_glossary = bool(re.search(r"\b(glossary|definitions and abbreviations|list of abbreviations)\b", head))
+    prose_lines = sum(1 for line in lines if len(line) >= 70)
+    # A running header that repeats "Contents" is not a contents page.
+    # Body pages and GHG tables also contain many short numeric lines.
+    metric_table = bool(re.search(r"(tco2e|t co2e|co2eq|co2e|tonnes co2|tons co2|financed emissions)", norm))
 
-    if title_contents and (numbered >= 4 or leaders >= 3 or isolated_numbers >= 8):
+    if title_contents and (numbered >= 4 or leaders >= 3) and not (metric_table and prose_lines >= 4):
+        return True
+    if title_contents and isolated_numbers >= 8 and prose_lines < 4 and not metric_table:
         return True
     if title_index and (page_refs >= 2 or isolated_numbers >= 8 or "indicator" in head or "disclosure" in head):
         return True
@@ -145,11 +151,11 @@ def is_navigation_page(page: Page) -> bool:
         return True
     page_only_lines = sum(1 for line in lines if re.fullmatch(r"\d{1,3}", line))
     esrs_heads = len(re.findall(r"\besrs\s+(?:2|[esg]\d)\b", norm))
-    if page_only_lines >= 6 and esrs_heads >= 4:
+    if page_only_lines >= 6 and esrs_heads >= 4 and not metric_table:
         return True
     # Contents spreads put many page numbers on their own lines. A disclosure
-    # page may carry a few printed page numbers or list markers, but not dozens.
-    if page_only_lines >= 20:
+    # table may also put each figure on its own line.
+    if page_only_lines >= 20 and not metric_table and prose_lines < 6:
         return True
     if re.search(r"\bgri standard(?:/ other source)?\b", norm[:500]) and (
         "disclosure" in norm[:500] or "location" in norm[:500]
@@ -394,7 +400,7 @@ def issb_selection(pages: list[Page]) -> tuple[list[Page], tuple[int, int], str]
 
     selected = set(relevant)
     for left, right in zip(relevant, relevant[1:]):
-        if 0 < right - left <= 5:
+        if 0 < right - left <= 12:
             selected.update(range(left, right + 1))
     chosen = [pages[index] for index in sorted(selected) if not is_navigation_page(pages[index])]
     if not chosen:

@@ -177,7 +177,7 @@
       "pillar": "Strategy",
       "title": "Current and anticipated financial effects",
       "requirement": "Disclose current and anticipated effects of sustainability-related risks and opportunities on financial position, financial performance and cash flows, or explain why quantitative information is not given.",
-      "mention": ["financial effect", "financial impact", "anticipated financial", "financial position", "impairment"],
+      "mention": ["financial effect", "financial impact", "anticipated financial", "effects on financial position", "effect on the financial"],
       "substance": ["cash flow", "revenue", "cost", "asset", "liabilit", "qualitative", "unable to quantify", "not separately identifiable"],
       "needs_number": false
     },

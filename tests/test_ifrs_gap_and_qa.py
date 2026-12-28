@@ -209,6 +209,57 @@ def test_exposure_metric_without_an_amount_stays_partial():
     assert row["Status"] == "Partial"
 
 
+def test_running_contents_header_does_not_hide_a_ghg_table():
+    body = page(
+        "CONTENTS HIGHLIGHTS SUSTAINABILITY FINANCIAL REVIEW\n"
+        "Gross Scope 1 GHG emissions (tCO2eq) 5,769\n"
+        "Gross location-based Scope 2 GHG emissions (tCO2eq) 3,139\n"
+        "The table reports the Group carbon emissions for the reporting year.",
+        number=65,
+    )
+    assert not is_navigation_page(body)
+    rows, _summary = assess_ifrs([body])
+    scope1 = next(row for row in rows if row["ID"] == "S2-29a1")
+    scope2 = next(row for row in rows if row["ID"] == "S2-29a2")
+    assert scope1["Status"] == "Disclosed"
+    assert scope2["Status"] == "Disclosed"
+    assert scope1["Page"] == "65"
+
+
+def test_scope_figure_accepts_tco2eq_and_a_unit_before_the_number():
+    rows, _summary = assess_ifrs(
+        [page("Gross scope 1 GHG emissions (tCO2e) 853. Gross market-based scope 2 GHG emissions (tCO2eq) 3,417.")]
+    )
+    assert next(row for row in rows if row["ID"] == "S2-29a1")["Status"] == "Disclosed"
+    assert next(row for row in rows if row["ID"] == "S2-29a2")["Status"] == "Disclosed"
+
+
+def test_counterparty_scope_mention_is_not_the_entity_scope_1_total():
+    rows, _summary = assess_ifrs(
+        [
+            page(
+                "Our financed emissions are disclosed for counterparties' scope 1, 2 and 3 emissions. "
+                "PCAF quality scores cover 12,400 tCO2e of estimated counterparty emissions."
+            )
+        ]
+    )
+    scope1 = next(row for row in rows if row["ID"] == "S2-29a1")
+    assert scope1["Status"] != "Disclosed"
+
+
+def test_audit_opinion_is_not_a_sustainability_financial_effect():
+    rows, _summary = assess_ifrs(
+        [
+            page(
+                "In our opinion, the consolidated financial statements give a true and fair view of the "
+                "Group's assets, liabilities, financial position and cash flows for the year ended 31 December 2024."
+            )
+        ]
+    )
+    row = next(item for item in rows if item["ID"] == "S1-34")
+    assert row["Status"] != "Disclosed"
+
+
 def test_issb_span_finds_the_sustainability_section_in_a_long_annual_report():
     pages = [page("Consolidated statement of financial position. Total assets and liabilities.", number=i) for i in range(1, 81)]
     for i in range(40, 56):
