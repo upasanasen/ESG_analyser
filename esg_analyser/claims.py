@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from esg_analyser.models import Claim, Page
-from esg_analyser.textutil import phrase_re, sentence_around
+from esg_analyser.textutil import evidence_pages, normalize, original_phrase_re, phrase_re, readable_quote
 
 # Phrases whose appearance we always review. Order is the scan order.
 CLAIM_PHRASES = (
@@ -40,7 +40,18 @@ _TARGET = {"net zero", "carbon neutral", "climate neutral", "nature positive"}
 _SUPERLATIVE = {"best-in-class", "industry leading", "most sustainable"}
 
 _NATIONAL = re.compile(
-    r"\b(uae net zero(?:\s+2050)?|net zero 2050 (?:strategy|initiative)|climate neutrality target|we the uae 2031)\b"
+    r"\b("
+    r"uae's?\s+net zero(?:\s+2050)?|"
+    r"uae net zero(?:\s+2050)?|"
+    r"net zero 2050 (?:strategy|initiative|ambition)|"
+    r"climate neutrality target|"
+    r"we the uae 2031|"
+    r"uae's?\s+(?:vision|ambition)\s+to\s+achieve\s+net zero|"
+    r"achieve net zero by 2050|"
+    r"department for energy security|"
+    r"desnz|"
+    r"energy security\s*(?:&|and)\s*net zero"
+    r")\b"
 )
 _THIRD = re.compile(
     r"\b(corporate knights|global 100|msci|sustainalytics|cdp score|access to medicine)\b"
@@ -78,6 +89,7 @@ def _evidenced(sentence: str) -> bool:
 def classify(phrase: str, sentence: str) -> tuple[str, str, str]:
     """Return risk, claim type, reason."""
 
+    sentence = normalize(sentence)
     evidenced = _evidenced(sentence)
     if _NON_ENV.search(sentence) and phrase in _SUPERLATIVE | _GENERIC:
         return (
@@ -136,13 +148,13 @@ def find_claims(pages: list[Page], *, limit_per_phrase: int = 3) -> list[Claim]:
     found: list[Claim] = []
     seen: set[tuple[str, int, str]] = set()
     for phrase in CLAIM_PHRASES:
-        rx = phrase_re(phrase)
+        rx = original_phrase_re(phrase)
         kept = 0
-        for page in pages:
+        for page in evidence_pages(pages):
             if kept >= limit_per_phrase:
                 break
-            for match in rx.finditer(page.norm):
-                sentence = sentence_around(page.norm, match.start(), match.end())
+            for match in rx.finditer(page.text or ""):
+                sentence = readable_quote(page.text, match.start(), match.end())
                 key = (phrase, page.number, sentence[:80])
                 if key in seen:
                     continue

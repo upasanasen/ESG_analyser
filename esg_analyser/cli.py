@@ -12,9 +12,12 @@ from esg_analyser.pdf import PdfReadError, pages_from_path
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
-        print("Usage: python -m esg_analyser.cli <report.pdf> [--focus EU|UAE|India]", file=sys.stderr)
+        print("Usage: python -m esg_analyser.cli <report.pdf> [--focus EU|UAE|India] [--issb]", file=sys.stderr)
         return 2
     focus = "Auto-detect"
+    issb_mode = "--issb" in args
+    if issb_mode:
+        args.remove("--issb")
     if "--focus" in args:
         index = args.index("--focus")
         label = args[index + 1]
@@ -25,6 +28,11 @@ def main(argv: list[str] | None = None) -> int:
     except PdfReadError as exc:
         print(str(exc), file=sys.stderr)
         return 1
+    if issb_mode:
+        from esg_analyser.analyse import analyse_issb
+
+        print(json.dumps(analyse_issb(pages), indent=2))
+        return 0
     result = analyse(pages, focus=focus)
     payload = {
         "file": args[0],
@@ -50,6 +58,11 @@ def main(argv: list[str] | None = None) -> int:
             if row["Status"] != "not addressed"
         ],
         "crosswalk_rows": len(result.crosswalk),
+        "ifrs_summary": result.ifrs_summary,
+        "ifrs_gap": [
+            f"{row['ID']} {row['Status']}"
+            for row in result.ifrs_gap
+        ],
     }
     print(json.dumps(payload, indent=2))
     return 0

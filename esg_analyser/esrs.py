@@ -13,7 +13,7 @@ import re
 
 from esg_analyser.languages import TERMS, phrases
 from esg_analyser.models import Page
-from esg_analyser.textutil import find_phrase, first_hit, pages_in, phrase_re, sentences
+from esg_analyser.textutil import evidence_pages, find_phrase, first_hit, pages_in, phrase_re, sentences
 
 EURLEX_2026 = "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32026R1563"
 EURLEX_2023 = "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32023R2772"
@@ -122,7 +122,7 @@ def _near(sentence: str, left: str, right: str, window: int = 90) -> bool:
 
 
 def _iter_sentences(pages: list[Page], span):
-    for page in pages_in(pages, span):
+    for page in evidence_pages(pages, span):
         for sentence in sentences(page):
             yield page.number, sentence
 
@@ -158,7 +158,7 @@ def _status(hits: int, not_material: str, phase_in: str) -> str:
 
 def _phase_in_sentence(pages: list[Page], token: str, span) -> str:
     rx = re.compile(rf"\b(phase-in|phasing-in|transitional provision|übergangsbestimmung|omit|omits|omitted)\b.{{0,80}}\b{re.escape(token)}\b|\b{re.escape(token)}\b.{{0,80}}\b(phase-in|phasing-in|omit|omits|omitted)\b")
-    for page in pages_in(pages, span):
+    for page in evidence_pages(pages, span):
         for sentence in sentences(page):
             if rx.search(sentence):
                 return sentence
@@ -197,7 +197,7 @@ def material_topics(pages: list[Page], span, rows=None, cue_re: re.Pattern[str] 
         if neg:
             found_rows.append({"Topic": name, "Reading": "not material", "Page": "", "Sentence": neg})
             continue
-        for page in pages_in(pages, span):
+        for page in evidence_pages(pages, span):
             for sentence in sentences(page):
                 if any(_near(sentence, topic, cue, window=240) for topic in topic_phrases for cue in dma):
                     found_rows.append({"Topic": name, "Reading": "named in the materiality disclosure", "Page": str(page.number), "Sentence": sentence[:500]})
@@ -232,14 +232,14 @@ def assess_esrs(pages: list[Page], span, claimed: bool) -> tuple[list[dict], lis
         ("ESRS G1", "Business conduct", _all_phrases(("business_conduct",)), False),
     ]
     for topic_id, name, topic_phrases, phase_ok in topic_defs:
-        hits = sum(1 for phrase in topic_phrases if find_phrase(pages, phrase, span=span, limit=1))
+        hits = sum(1 for phrase in topic_phrases if find_phrase(pages, phrase, span=span, limit=1, evidence=True))
         neg = _not_material_sentence(pages, topic_phrases, span, sentence_rows, not_material_re)
         phase = _phase_in_sentence(pages, topic_id.lower().replace(" ", ""), span) if phase_ok else ""
         if not phase and phase_ok:
             phase = _phase_in_sentence(pages, name.split()[0].lower(), span)
         status = _status(hits, neg, phase)
         evidence = neg or phase
-        hit = first_hit(pages, topic_phrases, span=span)
+        hit = first_hit(pages, topic_phrases, span=span, evidence=True)
         topics_out.append(
             {
                 "ESRS topic": f"{topic_id} {name}",
@@ -253,15 +253,16 @@ def assess_esrs(pages: list[Page], span, claimed: bool) -> tuple[list[dict], lis
     climate_not_material = _not_material_sentence(pages, _all_phrases(("climate",)), span, sentence_rows, not_material_re)
     for dp_id, standard, name, concepts, phase_ok in DATAPOINTS:
         evidence_phrases = _all_phrases(concepts, _EXTRA.get(dp_id, ()))
-        hits = sum(1 for phrase in evidence_phrases if find_phrase(pages, phrase, span=span, limit=1))
-        # A direct "E1-8" or "GOV-1" citation is itself evidence.
+        hits = sum(1 for phrase in evidence_phrases if find_phrase(pages, phrase, span=span, limit=1, evidence=True))
+        # A direct "E1-8" or "GOV-1" citation is itself evidence, unless it only
+        # appears on a contents or index page.
         neg = climate_not_material if standard == "ESRS E1" else ""
         phase = _phase_in_sentence(pages, dp_id.lower(), span) if phase_ok else ""
-        id_hit = find_phrase(pages, dp_id.lower(), span=span, limit=1)
+        id_hit = find_phrase(pages, dp_id.lower(), span=span, limit=1, evidence=True)
         if id_hit and not phase:
             hits += 1
         status = _status(hits, neg, phase)
-        hit = first_hit(pages, evidence_phrases, span=span)
+        hit = first_hit(pages, evidence_phrases, span=span, evidence=True)
         datapoints.append(
             {
                 "Datapoint": dp_id,

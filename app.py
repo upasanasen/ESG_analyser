@@ -10,7 +10,8 @@ import plotly.graph_objects as go
 import streamlit as st
 from streamlit import config as st_config
 
-from esg_analyser.analyse import analyse, default_profile
+from esg_analyser.analyse import analyse, analyse_issb, default_profile
+from esg_analyser.ifrs_gap import rows_to_csv_frame
 from esg_analyser.pdf import PdfReadError, pages_from_bytes
 from esg_analyser.regulations import (
     CBAM_GOODS,
@@ -28,7 +29,7 @@ from esg_analyser.regulations import (
 )
 
 st.set_page_config(
-    page_title="CARSON · ESG Report Analyser",
+    page_title="CARSON — CSRD Audit, Reporting Standards & Oversight Navigator",
     page_icon="🌿",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -92,6 +93,62 @@ def ring_html(score: int) -> str:
 
 def status_pill(label: str, kind: str) -> str:
     return f'<span class="status-pill {html.escape(kind)}">{html.escape(label)}</span>'
+
+
+def render_ifrs_results(rows: list[dict], summary: list[dict]) -> None:
+    st.caption(
+        "Requirement-by-requirement screen against IFRS S1 General Requirements and IFRS S2 Climate-related Disclosures. "
+        "Status is Disclosed, Partial or Missing. No evidence is Missing. A bare keyword without substantive content is Partial at most. "
+        "Financed emissions are Disclosed only when absolute figures, methodology, a sector or asset-class split, and coverage are present. "
+        "Contents and index pages are not used as evidence. This is a screen, not an assurance opinion. "
+        "https://www.ifrs.org/issued-standards/ifrs-sustainability-standards-navigator/ifrs-s1-general-requirements/ · "
+        "https://www.ifrs.org/issued-standards/ifrs-sustainability-standards-navigator/ifrs-s2-climate-related-disclosures/"
+    )
+    if not rows:
+        st.info("The IFRS S1/S2 checklist did not run.")
+        return
+    totals = {
+        "Disclosed": sum(1 for row in rows if row["Status"] == "Disclosed"),
+        "Partial": sum(1 for row in rows if row["Status"] == "Partial"),
+        "Missing": sum(1 for row in rows if row["Status"] == "Missing"),
+    }
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        metric_card("Disclosed", f'<div class="metric-value deep">{totals["Disclosed"]}</div>', "Substantive evidence on a body page")
+    with m2:
+        metric_card("Partial", f'<div class="metric-value amber">{totals["Partial"]}</div>', "Mention without the required substance")
+    with m3:
+        metric_card("Missing", f'<div class="metric-value red">{totals["Missing"]}</div>', "No usable evidence in the report")
+    st.markdown('<div class="panel-title">Counts per status per pillar</div>', unsafe_allow_html=True)
+    st.dataframe(pd.DataFrame(summary), width="stretch", hide_index=True)
+    st.markdown('<div class="panel-title">Requirement checklist</div>', unsafe_allow_html=True)
+    ifrs_cards = []
+    for row in rows:
+        status_label = str(row.get("Status") or "")
+        kind = {"Disclosed": "present", "Partial": "mentioned", "Missing": "gap"}.get(status_label, "absent")
+        title = f"{row.get('ID', '')} · {row.get('Requirement', '')}".strip(" ·")
+        meta = f"{row.get('Standard', '')} paragraph {row.get('Paragraph', '')} · {row.get('Pillar', '')}"
+        if row.get("Gap note"):
+            meta = f"{meta} · {row['Gap note']}"
+        page = row.get("Page") or ""
+        ifrs_cards.append(
+            finding_card(
+                title,
+                status_pill(status_label or "Missing", kind),
+                meta,
+                str(row.get("Quote") or ""),
+                f"p.{page}" if page else "",
+            )
+        )
+    st.markdown("".join(ifrs_cards), unsafe_allow_html=True)
+    ifrs_df = rows_to_csv_frame(rows)
+    st.dataframe(ifrs_df, width="stretch", hide_index=True)
+    st.download_button(
+        "Download IFRS S1/S2 gap CSV",
+        ifrs_df.to_csv(index=False).encode(),
+        "ifrs_s1_s2_gap_assessment.csv",
+        "text/csv",
+    )
 
 
 def finding_card(title: str, pill_html: str, meta: str, quote: str = "", page: str = "") -> str:
@@ -164,22 +221,37 @@ def plot_frameworks(names: list[str], values: list[int]):
 
 def render_masthead() -> None:
     st.markdown(
-        '<div class="masthead"><div class="mast-brand">CARSON · ESG REPORT ANALYSER</div></div>'
+        '<div class="masthead"><div class="mast-brand">CARSON — CSRD Audit, Reporting Standards &amp; Oversight Navigator</div></div>'
         '<hr class="top-rule">',
         unsafe_allow_html=True,
     )
 
 
-def render_hero(*, compact: bool = False) -> None:
+def render_hero(*, compact: bool = False, issb: bool = False) -> None:
     klass = "hero hero-compact" if compact else "hero"
     art = "" if compact else f'<div class="hero-art">{BOTANICAL_SVG}</div>'
+    if issb:
+        title = "Screen the report against IFRS S1 and IFRS S2<span class=\"stop\">.</span>"
+        body = (
+            "Upload an annual report, financial statements, integrated report, sustainability report, "
+            "or a standalone IFRS S1/S2 report. The ISSB screen finds the sustainability and climate section "
+            "and scores each disclosure requirement."
+        )
+        kicker = "UPLOAD. FIND THE SECTION. READ THE GAP."
+    else:
+        title = "Screen the regime the report actually claims<span class=\"stop\">.</span>"
+        body = (
+            "Upload a sustainability PDF. The summary follows CSRD/ESRS, IFRS S1/S2, ADX and DFM guidance, "
+            "or SEBI BRSR when the document names them. Gulf and UAE reports can be screened against the IFRS S1/S2 checklist. "
+            "It does not assign every report a CSRD score."
+        )
+        kicker = "UPLOAD. DETECT. READ THE QUOTE."
     st.markdown(
         f'<div class="{klass}"><div class="hero-copy">'
-        "<h1>Screen the regime the report actually claims<span class=\"stop\">.</span></h1>"
+        f"<h1>{title}</h1>"
         '<div class="hero-rule"></div>'
-        '<div class="hero-kicker">UPLOAD. DETECT. READ THE QUOTE.</div>'
-        "<p>Upload a sustainability PDF. The summary follows CSRD/ESRS, IFRS S1/S2, ADX and DFM guidance, "
-        "or SEBI BRSR when the document names them. It does not assign every report a CSRD score.</p>"
+        f'<div class="hero-kicker">{kicker}</div>'
+        f"<p>{body}</p>"
         f"</div>{art}</div>",
         unsafe_allow_html=True,
     )
@@ -201,10 +273,16 @@ with st.sidebar:
         '<div class="side-logo-sub">ESG Report Analyser · EU · UAE · India</div></div>',
         unsafe_allow_html=True,
     )
+    mode = st.radio(
+        "Screening mode",
+        ["Framework analysis", "ISSB screening"],
+        help="Framework analysis keeps the CSRD/ESRS, BRSR and regulatory screen. ISSB screening runs the IFRS S1/S2 gap assessment on its own.",
+    )
     focus = st.radio(
         "Jurisdiction focus",
         ["Auto-detect", "European Union", "United Arab Emirates", "India"],
         help="Auto-detect scores only the regimes the PDF names. A focus adds that jurisdiction's readiness checks.",
+        disabled=mode == "ISSB screening",
     )
     st.markdown('<div class="side-heading">Regulatory profile</div>', unsafe_allow_html=True)
     with st.expander("Answer to check which rules may apply", expanded=False):
@@ -274,7 +352,7 @@ with st.sidebar:
     st.markdown(
         '<div class="side-note"><div class="side-note-title">Rule-based engine</div>'
         '<div class="side-note-body">In-session screen. No API key. Not an assurance opinion. '
-        "ESRS 2 and E1 datapoints, EU-language terms and the crosswalk are in this version. "
+        "ESRS 2 and E1 datapoints, EU-language terms, the crosswalk and the IFRS S1/S2 gap checklist are in this version. "
         "XBRL tagging is draft.</div></div>",
         unsafe_allow_html=True,
     )
@@ -282,8 +360,13 @@ with st.sidebar:
 render_masthead()
 hero_slot = st.empty()
 
+upload_label = (
+    "Upload an annual report, financial report or sustainability PDF"
+    if mode == "ISSB screening"
+    else "Upload a sustainability report PDF"
+)
 uploaded = st.file_uploader(
-    "Upload a sustainability report PDF",
+    upload_label,
     type=["pdf"],
     help="Text PDFs work best. Scanned pages and password-protected files are rejected.",
     label_visibility="collapsed",
@@ -293,6 +376,13 @@ st.markdown(
     f"PDF · up to {MAX_UPLOAD_MB} MB.</div>",
     unsafe_allow_html=True,
 )
+if mode == "ISSB screening":
+    st.markdown(
+        """<style>
+        [data-testid="stFileUploaderDropzone"]::after { content: "Drop an annual, financial or sustainability PDF" !important; }
+        </style>""",
+        unsafe_allow_html=True,
+    )
 if uploaded is not None:
     st.markdown(
         """<style>
@@ -310,25 +400,42 @@ if uploaded is not None:
     )
 
 with hero_slot:
-    render_hero(compact=uploaded is not None)
+    render_hero(compact=uploaded is not None, issb=mode == "ISSB screening")
 
 if uploaded is None:
-    st.markdown(
-        '<div class="steps-row">'
-        '<div class="step-card"><div class="step-num">01</div>'
-        '<div class="step-title">Upload</div>'
-        '<div class="step-body">A CSRD statement, a UAE ESG report, or an Indian BRSR.</div></div>'
-        '<div class="step-rule"></div>'
-        '<div class="step-card"><div class="step-num">02</div>'
-        '<div class="step-title">Detect</div>'
-        '<div class="step-body">Word-boundary checks name the regimes the PDF actually uses.</div></div>'
-        '<div class="step-rule"></div>'
-        '<div class="step-card"><div class="step-num">03</div>'
-        '<div class="step-title">Read the quote</div>'
-        '<div class="step-body">Every gap and claim keeps the sentence and the page.</div></div>'
-        "</div>",
-        unsafe_allow_html=True,
-    )
+    if mode == "ISSB screening":
+        steps = (
+            '<div class="steps-row">'
+            '<div class="step-card"><div class="step-num">01</div>'
+            '<div class="step-title">Upload</div>'
+            '<div class="step-body">An annual report, financial statements, or a sustainability report.</div></div>'
+            '<div class="step-rule"></div>'
+            '<div class="step-card"><div class="step-num">02</div>'
+            '<div class="step-title">Find the section</div>'
+            '<div class="step-body">The screen locates the sustainability, climate or IFRS S1/S2 pages.</div></div>'
+            '<div class="step-rule"></div>'
+            '<div class="step-card"><div class="step-num">03</div>'
+            '<div class="step-title">Read the gap</div>'
+            '<div class="step-body">Each IFRS S1/S2 requirement is Disclosed, Partial or Missing.</div></div>'
+            "</div>"
+        )
+    else:
+        steps = (
+            '<div class="steps-row">'
+            '<div class="step-card"><div class="step-num">01</div>'
+            '<div class="step-title">Upload</div>'
+            '<div class="step-body">A CSRD statement, a UAE ESG report, or an Indian BRSR.</div></div>'
+            '<div class="step-rule"></div>'
+            '<div class="step-card"><div class="step-num">02</div>'
+            '<div class="step-title">Detect</div>'
+            '<div class="step-body">Word-boundary checks name the regimes the PDF actually uses.</div></div>'
+            '<div class="step-rule"></div>'
+            '<div class="step-card"><div class="step-num">03</div>'
+            '<div class="step-title">Read the quote</div>'
+            '<div class="step-body">Every gap and claim keeps the sentence and the page.</div></div>'
+            "</div>"
+        )
+    st.markdown(steps, unsafe_allow_html=True)
     render_regimes_footer()
     st.markdown(
         '<div class="footer-note">Processed in-session. Reports are not stored. '
@@ -348,8 +455,27 @@ with st.status("Reading the report…", expanded=True) as status:
         status.update(label="No usable text", state="error")
         st.error("Almost no text was extracted. This is usually a scanned PDF. Use a text-based PDF.")
         st.stop()
-    result = analyse(pages, profile, focus=focus)
-    status.update(label=f"Screened {uploaded.name}", state="complete", expanded=False)
+    if mode == "ISSB screening":
+        issb = analyse_issb(pages)
+        status.update(label=f"Screened {uploaded.name} against IFRS S1/S2", state="complete", expanded=False)
+    else:
+        result = analyse(pages, profile, focus=focus)
+        status.update(label=f"Screened {uploaded.name}", state="complete", expanded=False)
+
+if mode == "ISSB screening":
+    st.caption(
+        f"ISSB screening of {html.escape(uploaded.name)}. "
+        f"The checklist used {html.escape(issb['span_label'])} of {issb['page_count']} pages. "
+        "This is a screen, not an assurance opinion."
+    )
+    render_ifrs_results(issb["ifrs_gap"], issb["ifrs_summary"])
+    render_regimes_footer()
+    st.markdown(
+        '<div class="footer-note">Screening output, not an assurance opinion. '
+        "In-session · no API key · IFRS S1/S2 checklist.</div>",
+        unsafe_allow_html=True,
+    )
+    st.stop()
 
 risk_class = {"Low": "deep", "Medium": "amber", "High": "red"}[result.claim_risk]
 claimed_names = ", ".join(item.framework.name for item in result.claimed) or "None detected"
@@ -384,12 +510,13 @@ chips = "".join(
 ) or '<span class="tag">No named regime</span>'
 st.markdown(f'<div class="tag-row">{chips}</div>', unsafe_allow_html=True)
 
-tab_dash, tab_gaps, tab_claims, tab_esrs, tab_cross, tab_brsr, tab_ghg, tab_reg, tab_text = st.tabs(
+tab_dash, tab_gaps, tab_claims, tab_esrs, tab_ifrs, tab_cross, tab_brsr, tab_ghg, tab_reg, tab_text = st.tabs(
     [
         "Dashboard",
         "Disclosure gaps",
         "Claims review",
         "ESRS",
+        "IFRS S1/S2",
         "Crosswalk",
         "BRSR",
         "GHG and assurance",
@@ -578,6 +705,9 @@ with tab_esrs:
             dp_df = pd.DataFrame(result.datapoints)
             st.dataframe(dp_df, width="stretch", hide_index=True)
             st.download_button("Download ESRS datapoints CSV", dp_df.to_csv(index=False).encode(), "esrs_datapoints.csv", "text/csv")
+
+with tab_ifrs:
+    render_ifrs_results(result.ifrs_gap, result.ifrs_summary)
 
 with tab_cross:
     st.caption(
