@@ -29,7 +29,7 @@ from esg_analyser.regulations import (
 )
 
 st.set_page_config(
-    page_title="CARSON · ESG Report Analyser",
+    page_title="CARSON — CSRD Audit, Reporting Standards & Oversight Navigator",
     page_icon="🌿",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -221,7 +221,7 @@ def plot_frameworks(names: list[str], values: list[int]):
 
 def render_masthead() -> None:
     st.markdown(
-        '<div class="masthead"><div class="mast-brand">CARSON · ESG REPORT ANALYSER</div></div>'
+        '<div class="masthead"><div class="mast-brand">CARSON — CSRD Audit, Reporting Standards &amp; Oversight Navigator</div></div>'
         '<hr class="top-rule">',
         unsafe_allow_html=True,
     )

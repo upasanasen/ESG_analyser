@@ -1,4 +1,4 @@
-# ESG Report Analyser
+# CARSON — CSRD Audit, Reporting Standards & Oversight Navigator
 
 A no-API Streamlit screen for sustainability-report PDFs. It names the regimes the document actually claims, then checks disclosure gaps, environmental claims, GHG figures and regulatory applicability. It runs in the session. It is not an assurance opinion.
 
