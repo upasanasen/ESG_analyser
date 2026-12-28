@@ -142,6 +142,8 @@ class Analysis:
     summary: str
     recommendations: list[str]
     focus: str
+    ifrs_gap: list[dict] = field(default_factory=list)
+    ifrs_summary: list[dict] = field(default_factory=list)
 
     @property
     def claimed(self) -> list[FrameworkResult]:

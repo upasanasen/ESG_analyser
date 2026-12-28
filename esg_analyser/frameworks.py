@@ -55,7 +55,7 @@ register_framework(
         jurisdiction="Global",
         binding="baseline",
         description="General sustainability-related financial disclosures.",
-        phrases=("ifrs s1", "issb"),
+        phrases=("ifrs s1", "ifrs s 1"),
         coverage_phrases=(
             "ifrs s1",
             "sustainability-related risks and opportunities",
@@ -75,7 +75,7 @@ register_framework(
         jurisdiction="Global",
         binding="baseline",
         description="Climate-related disclosures. TCFD's structure lives here.",
-        phrases=("ifrs s2",),
+        phrases=("ifrs s2", "ifrs s 2"),
         coverage_phrases=(
             "ifrs s2",
             "climate-related risks and opportunities",

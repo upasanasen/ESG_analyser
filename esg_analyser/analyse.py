@@ -9,6 +9,8 @@ from esg_analyser.claims import DIRECTIVE_LABEL, find_claims, overall_claim_risk
 from esg_analyser.crosswalk import build_crosswalk
 from esg_analyser.esrs import assess_esrs
 from esg_analyser.ghg import extract_facts
+from esg_analyser.ifrs_detect import claims_ifrs
+from esg_analyser.ifrs_gap import assess_ifrs
 from esg_analyser.languages import detect_language
 from esg_analyser.models import Analysis, FrameworkResult, Page
 from esg_analyser.registry import FRAMEWORKS, GAP_CHECKS, active_phrases
@@ -206,12 +208,18 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
     for framework in FRAMEWORKS:
         hits = []
         claimed = False
-        for phrase in active_phrases(framework):
-            found = find_phrase(pages, phrase, limit=1)
+        if framework.id in {"ifrs_s1", "ifrs_s2"}:
+            found = claims_ifrs(pages, "s1" if framework.id == "ifrs_s1" else "s2")
             if found:
                 claimed = True
-                hits.extend(found)
-                break
+                hits.append(found)
+        else:
+            for phrase in active_phrases(framework):
+                found = find_phrase(pages, phrase, limit=1, evidence=True) or find_phrase(pages, phrase, limit=1)
+                if found:
+                    claimed = True
+                    hits.extend(found)
+                    break
         coverage_phrases = framework.coverage_phrases
         if claimed and framework.lexicon:
             extra = tuple(phrase for group in framework.lexicon.values() for phrase in group)
@@ -259,6 +267,7 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
             "assurance": assurance,
         }
     )
+    ifrs_rows, ifrs_summary = assess_ifrs(pages, span_pair)
     result = Analysis(
         page_count=len(pages),
         char_count=sum(len(page.text) for page in pages),
@@ -284,6 +293,8 @@ def analyse(pages: list[Page], profile: dict | None = None, focus: str = "Auto-d
         summary=summary,
         recommendations=_recommendations(gaps, claims, framework_results, focus),
         focus=focus,
+        ifrs_gap=ifrs_rows,
+        ifrs_summary=ifrs_summary,
     )
     result.crosswalk = build_crosswalk(result)
     return result

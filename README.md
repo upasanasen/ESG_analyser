@@ -5,7 +5,7 @@ A no-API Streamlit screen for sustainability-report PDFs. It names the regimes t
 Supported jurisdictions:
 
 - **European Union** — CSRD/ESRS, CBAM, Article 40a for non-EU groups, and generic environmental claims read against Directive (EU) 2024/825.
-- **United Arab Emirates** — IFRS S1/S2 when the report names them, ADX and DFM guidance as voluntary, and Federal Decree-Law No. 11 of 2024 (regularisation period extended to 31 May 2027).
+- **United Arab Emirates** — IFRS S1/S2 when the report names them, a requirement-by-requirement IFRS S1/S2 gap screen, ADX and DFM guidance as voluntary, and Federal Decree-Law No. 11 of 2024 (regularisation period extended to 31 May 2027).
 - **India** — SEBI BRSR (sections A, B and C, nine NGRBC principles) and BRSR Core attribute coverage, with numbers and page references when the sentence contains them.
 
 Other named frameworks (GRI, GHG Protocol, SASB, CDP, TNFD, SDGs, a legacy TCFD mention) are detected and are not turned into a CSRD score.
@@ -44,6 +44,8 @@ Delegated Regulation (EU) 2026/1563 is the revised ESRS. It entered into force o
 
 Official terms in German, French, Spanish, Italian, Dutch, Swedish and Danish are matched with the same word boundaries as English. German, French and Italian phrases are the titles in the language versions of Delegated Regulation (EU) 2023/2772 on EUR-Lex (Nachhaltigkeitserklärung, doppelte Wesentlichkeit, déclaration relative à la durabilité, double importance, dichiarazione di sostenibilità, doppia rilevanza). A German paragraph that only says “doppelte Wesentlichkeit”, “Klimawandel” and “eigene Belegschaft” is read as a German CSRD statement, not as an empty file.
 
+The IFRS S1/S2 tab is a requirement-by-requirement screen of IFRS S1 general requirements and the four core pillars for both S1 and S2, including S2 scenario analysis, transition plans, financial effects, Scope 1, 2 and 3, financed emissions, internal carbon price, remuneration and climate targets. The checklist is `esg_analyser/data/ifrs_s1_s2_checklist.json`. Each row is Disclosed, Partial or Missing, with a page, a quote and a gap note. No evidence is Missing. A bare keyword is Partial at most. Contents, index and glossary pages are not evidence. The tab includes a CSV of the full table.
+
 The Crosswalk tab is one row per finding, with columns for ESRS, IFRS S1/S2, GRI and BRSR, and a CSV download. Scope 1, 2 and 3 cite the IFRS Foundation note of 26 June 2025 that GRI 102 and IFRS S2 treat those GHG disclosures as equivalent when they are measured with the GHG Protocol. BRSR rows say the overlap is thematic. SEBI has not stated equivalence.
 
 On the four English-language reports the headline vocabulary scores are unchanged from the previous screen: Novo 93, Emirates NBD 90, Majid Al Futtaim 94, Reliance 67. Novo's E1-1 and E1-8 are evidenced. Emirates NBD and Majid Al Futtaim still have no ESRS datapoint score, because they do not claim CSRD.
@@ -69,6 +71,7 @@ Each card cites a primary text. Rules were reviewed on **11 December 2026**.
 - ESRS 2 and E1 datapoints, the version citation and the material-topic reading are in `esg_analyser/esrs.py`. The CSRD framework's `datapoint_ids` are `ESRS 2` and `ESRS E1`.
 - EU-language terms are in `esg_analyser/languages.py` and are attached through `Framework.lexicon`. Arabic is not in this version.
 - The crosswalk is `esg_analyser/crosswalk.py`. It reads `Framework.crosswalk_ids` only as a hook; the rows themselves are built from the findings.
+- The IFRS S1/S2 checklist is `esg_analyser/data/ifrs_s1_s2_checklist.json`. `esg_analyser/ifrs_gap.py` scores it. IFRS S1 and S2 claims are read by `esg_analyser/ifrs_detect.py`, which does not treat `S1+S2` or `Scope 1+2` as the ISSB standards.
 
 ## Limits
 

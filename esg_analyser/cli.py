@@ -50,6 +50,11 @@ def main(argv: list[str] | None = None) -> int:
             if row["Status"] != "not addressed"
         ],
         "crosswalk_rows": len(result.crosswalk),
+        "ifrs_summary": result.ifrs_summary,
+        "ifrs_gap": [
+            f"{row['ID']} {row['Status']}"
+            for row in result.ifrs_gap
+        ],
     }
     print(json.dumps(payload, indent=2))
     return 0

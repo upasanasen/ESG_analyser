@@ -11,6 +11,7 @@ import streamlit as st
 from streamlit import config as st_config
 
 from esg_analyser.analyse import analyse, default_profile
+from esg_analyser.ifrs_gap import rows_to_csv_frame
 from esg_analyser.pdf import PdfReadError, pages_from_bytes
 from esg_analyser.regulations import (
     CBAM_GOODS,
@@ -179,7 +180,8 @@ def render_hero(*, compact: bool = False) -> None:
         '<div class="hero-rule"></div>'
         '<div class="hero-kicker">UPLOAD. DETECT. READ THE QUOTE.</div>'
         "<p>Upload a sustainability PDF. The summary follows CSRD/ESRS, IFRS S1/S2, ADX and DFM guidance, "
-        "or SEBI BRSR when the document names them. It does not assign every report a CSRD score.</p>"
+        "or SEBI BRSR when the document names them. Gulf and UAE reports can be screened against the IFRS S1/S2 checklist. "
+        "It does not assign every report a CSRD score.</p>"
         f"</div>{art}</div>",
         unsafe_allow_html=True,
     )
@@ -274,7 +276,7 @@ with st.sidebar:
     st.markdown(
         '<div class="side-note"><div class="side-note-title">Rule-based engine</div>'
         '<div class="side-note-body">In-session screen. No API key. Not an assurance opinion. '
-        "ESRS 2 and E1 datapoints, EU-language terms and the crosswalk are in this version. "
+        "ESRS 2 and E1 datapoints, EU-language terms, the crosswalk and the IFRS S1/S2 gap checklist are in this version. "
         "XBRL tagging is draft.</div></div>",
         unsafe_allow_html=True,
     )
@@ -384,12 +386,13 @@ chips = "".join(
 ) or '<span class="tag">No named regime</span>'
 st.markdown(f'<div class="tag-row">{chips}</div>', unsafe_allow_html=True)
 
-tab_dash, tab_gaps, tab_claims, tab_esrs, tab_cross, tab_brsr, tab_ghg, tab_reg, tab_text = st.tabs(
+tab_dash, tab_gaps, tab_claims, tab_esrs, tab_ifrs, tab_cross, tab_brsr, tab_ghg, tab_reg, tab_text = st.tabs(
     [
         "Dashboard",
         "Disclosure gaps",
         "Claims review",
         "ESRS",
+        "IFRS S1/S2",
         "Crosswalk",
         "BRSR",
         "GHG and assurance",
@@ -578,6 +581,60 @@ with tab_esrs:
             dp_df = pd.DataFrame(result.datapoints)
             st.dataframe(dp_df, width="stretch", hide_index=True)
             st.download_button("Download ESRS datapoints CSV", dp_df.to_csv(index=False).encode(), "esrs_datapoints.csv", "text/csv")
+
+with tab_ifrs:
+    st.caption(
+        "Requirement-by-requirement screen against IFRS S1 General Requirements and IFRS S2 Climate-related Disclosures. "
+        "Status is Disclosed, Partial or Missing. No evidence is Missing. A bare keyword without substantive content is Partial at most. "
+        "Contents and index pages are not used as evidence. This is a screen, not an assurance opinion. "
+        "https://www.ifrs.org/issued-standards/ifrs-sustainability-standards-navigator/ifrs-s1-general-requirements/ · "
+        "https://www.ifrs.org/issued-standards/ifrs-sustainability-standards-navigator/ifrs-s2-climate-related-disclosures/"
+    )
+    if not result.ifrs_gap:
+        st.info("The IFRS S1/S2 checklist did not run.")
+    else:
+        totals = {
+            "Disclosed": sum(1 for row in result.ifrs_gap if row["Status"] == "Disclosed"),
+            "Partial": sum(1 for row in result.ifrs_gap if row["Status"] == "Partial"),
+            "Missing": sum(1 for row in result.ifrs_gap if row["Status"] == "Missing"),
+        }
+        m1, m2, m3 = st.columns(3)
+        with m1:
+            metric_card("Disclosed", f'<div class="metric-value deep">{totals["Disclosed"]}</div>', "Substantive evidence on a body page")
+        with m2:
+            metric_card("Partial", f'<div class="metric-value amber">{totals["Partial"]}</div>', "Mention without the required substance")
+        with m3:
+            metric_card("Missing", f'<div class="metric-value red">{totals["Missing"]}</div>', "No usable evidence in the report")
+        st.markdown('<div class="panel-title">Counts per status per pillar</div>', unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame(result.ifrs_summary), width="stretch", hide_index=True)
+        st.markdown('<div class="panel-title">Requirement checklist</div>', unsafe_allow_html=True)
+        ifrs_cards = []
+        for row in result.ifrs_gap:
+            status_label = str(row.get("Status") or "")
+            kind = {"Disclosed": "present", "Partial": "mentioned", "Missing": "gap"}.get(status_label, "absent")
+            title = f"{row.get('ID', '')} · {row.get('Requirement', '')}".strip(" ·")
+            meta = f"{row.get('Standard', '')} paragraph {row.get('Paragraph', '')} · {row.get('Pillar', '')}"
+            if row.get("Gap note"):
+                meta = f"{meta} · {row['Gap note']}"
+            page = row.get("Page") or ""
+            ifrs_cards.append(
+                finding_card(
+                    title,
+                    status_pill(status_label or "Missing", kind),
+                    meta,
+                    str(row.get("Quote") or ""),
+                    f"p.{page}" if page else "",
+                )
+            )
+        st.markdown("".join(ifrs_cards), unsafe_allow_html=True)
+        ifrs_df = rows_to_csv_frame(result.ifrs_gap)
+        st.dataframe(ifrs_df, width="stretch", hide_index=True)
+        st.download_button(
+            "Download IFRS S1/S2 gap CSV",
+            ifrs_df.to_csv(index=False).encode(),
+            "ifrs_s1_s2_gap_assessment.csv",
+            "text/csv",
+        )
 
 with tab_cross:
     st.caption(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pymupdf
 
 from esg_analyser.models import Page
-from esg_analyser.textutil import normalize
+from esg_analyser.textutil import clean_extracted, normalize
 
 
 class PdfReadError(Exception):
@@ -25,7 +25,7 @@ def pages_from_bytes(data: bytes) -> list[Page]:
             raise PdfReadError("This PDF is encrypted or password-protected.")
         pages: list[Page] = []
         for index, page in enumerate(document, start=1):
-            text = page.get_text("text") or ""
+            text = clean_extracted(page.get_text("text") or "")
             pages.append(Page(number=index, text=text, norm=normalize(text)))
         return pages
     finally:
